@@ -50,6 +50,7 @@ class VideoResult(BaseModel):
     submitted_frame_timestamps: list[float] = Field(default_factory=list)
     analysis: VisionResponse | None
     warnings: list[str]
+    diagnostics: dict = Field(default_factory=dict)
 
 
 INPUTS = {

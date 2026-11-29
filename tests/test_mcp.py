@@ -133,6 +133,9 @@ async def test_initialize_list_call_real_pipeline_mock_media(monkeypatch):
         directories.append(directory)
         return Path(directory) / "video.mp4", 10
     monkeypatch.setattr(orchestrator.youtube, "download", download)
+    from vidsight.media.cache import CachedMedia
+    monkeypatch.setattr(orchestrator.youtube, "download_segment",
+                        lambda url, directory, start, end: CachedMedia(*download(url, directory)))
     class Provider:
         closed = False
         def generate(self, req):

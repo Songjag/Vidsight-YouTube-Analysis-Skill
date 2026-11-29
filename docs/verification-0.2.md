@@ -15,7 +15,7 @@ test is implied by an offline test result.
   `model_inference_tested=false`.
 - PASS: GitHub release `v0.1.0` published at baseline
   `7cc2dffd017dbf378b243104f718d9cf1892cc64`.
-- PENDING: GitHub CI matrix on Python 3.11, 3.12 and 3.13 after pushing this milestone.
+- PASS: GitHub CI matrix on Python 3.11, 3.12 and 3.13, run `46277917541`.
 - FAIL (first CI attempt): setup-uv's floating `v10` reference was unavailable.
   The workflow now pins the published action release tags.
 - NOT TESTED: real AI smoke tests (not required for release metadata changes).
@@ -23,3 +23,21 @@ test is implied by an offline test result.
 An early doctor attempt failed with `ModuleNotFoundError: cv2` while the original
 workspace environment was still installing. The complete temporary environment
 passed the checks above. No application behavior or MCP input was changed.
+
+## Milestone 2: cache and range downloads (2026-11-29)
+
+- PASS: `uv run --no-sync pytest -q`: **118 passed** (15 added cases).
+- PASS: `uv run --no-sync ruff check .`.
+- PASS: CLI `vidsight cache info` on a separate temporary cache.
+- Offline coverage: hit/miss, TTL, LRU eviction, language-sensitive captions,
+  corruption, disabled persistence, cache clear during an active session,
+  symlink rejection, parallel fetches, exact 50% threshold, original frame
+  timestamps and a second question without repeated network ingestion.
+- FAIL: real YouTube ingestion smoke on `jNQXAC9IVRw` failed after **3.553 s**
+  with sanitized `ProviderResponseError: YouTube download failed`.
+- NOT TESTED: real cache before/after timings; the first network download failed,
+  so no cache hit timing or successful real analysis is claimed.
+
+Compatibility: all previous 103 tests still pass. MCP inputs are unchanged;
+`diagnostics` has a default in `VideoResult`, and raw timeline results now also
+explicitly include `submitted_frame_timestamps=[]`.

@@ -322,6 +322,27 @@ Local models must already exist at `STT_MODEL_PATH`; Vidsight does not download
 them automatically. Audio is extracted as mono 16 kHz WAV and chunk offsets are
 restored to the original video range.
 
+## Cache
+
+Downloaded media, subtitle segments and download metadata are cached by video ID
+in `~/.cache/vidsight/`. A second question reuses that evidence; AI answers are
+generated again. Results include `diagnostics.cache` (`hit` or `miss`) and
+`diagnostics.subtitles_cache`.
+
+```sh
+uv run vidsight cache info
+uv run vidsight cache clear
+```
+
+`VIDSIGHT_CACHE_MAX_MB=2048` sets the size limit; `0` disables persistence.
+`VIDSIGHT_CACHE_TTL_DAYS=7` sets expiry. `VIDSIGHT_CACHE_DIR` overrides the directory.
+Expired entries and the least recently used videos are removed automatically.
+The cache contains local copies of public video evidence; clear it when needed.
+
+Ranges shorter than half the video duration use yt-dlp range downloads. Longer
+ranges reuse or download the full file. Original video timestamps are preserved.
+Subtitle retrieval and media downloading run in parallel on a cache miss.
+
 ## Architecture
 
 The implementation architecture is documented with a dark-theme Mermaid

@@ -6,6 +6,7 @@ import shutil
 import sys
 
 from .core.orchestrator import VideoAnalyzer
+from .media.cache import CacheConfig, VideoCache
 from .providers.base import ProviderError
 from .providers.config import load_environment, resolve_config
 from .providers.transcription.registry import resolve_stt
@@ -28,6 +29,9 @@ def doctor(env: dict[str, str]) -> dict:
         "gguf_dependency_available": importlib.util.find_spec("llama_cpp") is not None,
         "stt_local_dependency_available": importlib.util.find_spec("faster_whisper") is not None,
         "model_inference_tested": False,
+        "cache": {"directory": str(CacheConfig.from_env(env).directory),
+                  "max_mb": CacheConfig.from_env(env).max_bytes // (1024 * 1024),
+                  "ttl_days": CacheConfig.from_env(env).ttl_seconds / 86400},
     }
 
 
@@ -37,6 +41,8 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="Validate configuration offline; no network/model inference")
     commands.add_parser("serve", help="Run the MCP server over stdio (stdout reserved for JSON-RPC)")
+    cache = commands.add_parser("cache", help="Inspect or clear cached YouTube evidence")
+    cache.add_argument("action", choices=("info", "clear"))
     analyze = commands.add_parser("analyze", help="Analyze a YouTube video")
     analyze.add_argument("url")
     analyze.add_argument("--question", default="Tóm tắt video với mốc thời gian.")
@@ -53,6 +59,9 @@ def main() -> None:
             return
         if args.command == "doctor":
             output = doctor(env)
+        elif args.command == "cache":
+            store = VideoCache(CacheConfig.from_env(env))
+            output = store.info() if args.action == "info" else store.clear()
         else:
             output = VideoAnalyzer(env).analyze(args.url, args.question, args.start, args.end, args.require_vision)
         print(json.dumps(output, ensure_ascii=False, indent=2))

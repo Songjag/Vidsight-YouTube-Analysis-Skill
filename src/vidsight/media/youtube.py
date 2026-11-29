@@ -1,4 +1,4 @@
-"""Bounded YouTube ingestion. All downloads belong to caller's temporary directory."""
+"""Bounded YouTube ingestion. Downloads belong to the caller's temporary directory."""
 import io
 import math
 import re
@@ -9,9 +9,10 @@ from urllib.parse import parse_qs, urlsplit
 import cv2
 from PIL import Image
 from yt_dlp import YoutubeDL
-from yt_dlp.utils import DownloadError
+from yt_dlp.utils import DownloadError, download_range_func
 
 from ..providers.base import ConfigurationError, ImageBlock, ProviderResponseError
+from .cache import CachedMedia
 
 
 def video_id(url: str) -> str:
@@ -43,6 +44,17 @@ class QuietLogger:
 
 
 def download(url: str, directory: Path, max_duration: float = 3600) -> tuple[Path, float]:
+    media = _download(url, directory, max_duration)
+    return media.path, media.duration
+
+
+def download_segment(url: str, directory: Path, start: float,
+                     end: float | None = None) -> CachedMedia:
+    return _download(url, directory, 3600, start, end)
+
+
+def _download(url: str, directory: Path, max_duration: float, start: float = 0,
+              end: float | None = None) -> CachedMedia:
     identifier = video_id(url)
     options = {"quiet": True, "no_warnings": True, "logger": QuietLogger(), "noplaylist": True,
                "socket_timeout": 30, "retries": 2, "fragment_retries": 2,
@@ -55,11 +67,22 @@ def download(url: str, directory: Path, max_duration: float = 3600) -> tuple[Pat
             duration = float(info.get("duration") or 0)
             if info.get("is_live") or not math.isfinite(duration) or not 0 < duration <= max_duration:
                 raise ConfigurationError("Video must be finite and at most 3600 seconds")
+            finish = duration if end is None else end
+            if not math.isfinite(start) or not math.isfinite(finish) or not 0 <= start < finish <= duration:
+                raise ConfigurationError("Requested time range is outside video duration")
+            ranged = finish - start < duration * .5
+            if ranged:
+                # yt-dlp delegates range downloads to ffmpeg. Exact cuts make
+                # the local media time zero correspond to the requested start.
+                downloader.params["download_ranges"] = download_range_func(None, [(start, finish)])
+                downloader.params["force_keyframes_at_cuts"] = True
             info = downloader.extract_info(source, download=True)
             path = Path(downloader.prepare_filename(info))
             if not path.is_file():
                 raise ProviderResponseError("YouTube download did not produce a media file")
-            return path, duration
+            if not 0 < path.stat().st_size <= 500_000_000:
+                raise ProviderResponseError("YouTube media exceeds the 500 MB limit or is empty")
+            return CachedMedia(path, duration, start if ranged else 0, finish if ranged else None)
     except DownloadError:
         raise ProviderResponseError("YouTube download failed; check availability and yt-dlp installation") from None
 

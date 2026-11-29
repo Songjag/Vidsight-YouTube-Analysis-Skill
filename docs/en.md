@@ -153,6 +153,26 @@ See [the MCP specification](./mcp-proposal.md).
 
 ## Evidence, limits, and privacy
 
+### Persistent evidence cache
+
+Media, subtitles and duration/download metadata are cached in `~/.cache/vidsight/`
+by video ID. `VIDSIGHT_CACHE_MAX_MB` defaults to 2048 (0 disables persistence),
+`VIDSIGHT_CACHE_TTL_DAYS` to 7, and `VIDSIGHT_CACHE_DIR` can override the location.
+Expiry and LRU eviction bound disk use. `doctor` shows the configured directory
+without fetching evidence. AI responses and credentials are never cached.
+
+```sh
+uv run vidsight cache info
+uv run vidsight cache clear
+```
+
+Results add an optional `diagnostics` object with `cache=hit|miss`,
+`subtitles_cache=hit|miss|disabled`, and `download_range`. Existing result payloads
+without `diagnostics` remain valid. Short segments (<50% of total duration) use
+yt-dlp range downloading; time offsets are restored before returning evidence.
+Subtitles and media are fetched concurrently. Cache reuse does not bypass the
+3600-second / 500 MB limits.
+
 - Vision is never inferred from a provider name alone; unknown models are
   text-only by default.
 - Images carry MIME type and original timestamps and are resized to the

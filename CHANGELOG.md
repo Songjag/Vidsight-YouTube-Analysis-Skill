@@ -2,7 +2,10 @@
 
 ## 0.2.0 — Unreleased
 
-Changes will be recorded here as each v0.2 milestone is verified.
+- Persistent YouTube media/subtitle cache with TTL, LRU size limits, diagnostics
+  and `vidsight cache info|clear`.
+- Short-segment range downloads and parallel subtitle/media retrieval, with
+  original timestamps and existing MCP inputs preserved.
 
 ## 0.1.0 — 2026-11-29
 
