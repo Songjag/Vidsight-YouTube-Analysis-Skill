@@ -6,6 +6,10 @@
   and `vidsight cache info|clear`.
 - Short-segment range downloads and parallel subtitle/media retrieval, with
   original timestamps and existing MCP inputs preserved.
+- Bounded scene sampling, near-duplicate removal, configurable subtitle language
+  priority and suffix/prefix overlap cleanup in chunked transcription.
+- Same-provider map/reduce for long ranges whose transcripts exceed budget,
+  with bounded call counts and explicit evidence/cost warnings.
 
 ## 0.1.0 — 2026-11-29
 

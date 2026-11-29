@@ -1,11 +1,31 @@
 """WAV chunking with bounded calls, offsets and overlap de-duplication."""
 import wave
+import re
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ..base import ConfigurationError
 from .base import TranscriptSegment, TranscriptionProvider
+
+
+def trim_overlap(previous: list[TranscriptSegment], segment: TranscriptSegment) -> TranscriptSegment | None:
+    """Remove matching suffix/prefix words only within a timestamp overlap."""
+    words = segment.text.split()
+    normalized = [re.sub(r"[^\w]", "", word).casefold() for word in words]
+    for old in reversed(previous[-20:]):
+        if segment.start > old.end or segment.end < old.start:
+            continue
+        old_words = [re.sub(r"[^\w]", "", word).casefold() for word in old.text.split()]
+        if old_words == normalized:
+            return None
+        for size in range(min(len(old_words), len(words)), 0, -1):
+            if any(normalized[:size]) and old_words[-size:] == normalized[:size]:
+                if size == len(words):
+                    return None
+                return replace(segment, text=" ".join(words[size:]),
+                               start=min(segment.end, max(segment.start, old.end)))
+    return segment
 
 
 def transcribe_chunks(provider: TranscriptionProvider, path: Path,
@@ -34,14 +54,13 @@ def transcribe_chunks(provider: TranscriptionProvider, path: Path,
                     out.setparams(source.getparams())
                     out.writeframes(source.readframes(min(capacity, total - offset)))
                 duration = min(capacity, total - offset) / rate
+                previous = list(result)
                 for segment in provider.transcribe(chunk, language):
                     if segment.end > duration + 1:
                         raise ConfigurationError("STT segment lies outside audio chunk")
                     adjusted = replace(segment, start=segment.start + offset / rate,
                                        end=min(segment.end, duration) + offset / rate)
-                    duplicate = next((old for old in reversed(result[-20:])
-                                      if old.text.casefold().strip() == adjusted.text.casefold().strip()
-                                      and adjusted.start <= old.end and adjusted.end >= old.start), None)
-                    if duplicate is None:
+                    adjusted = trim_overlap(previous, adjusted)
+                    if adjusted is not None:
                         result.append(adjusted)
             return sorted(result, key=lambda s: (s.start, s.end)), count

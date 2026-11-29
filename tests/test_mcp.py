@@ -127,7 +127,7 @@ async def test_protocol_error_keeps_connection_alive():
 
 @pytest.mark.asyncio
 async def test_initialize_list_call_real_pipeline_mock_media(monkeypatch):
-    monkeypatch.setattr(orchestrator, "fetch_subtitles", lambda _: [TranscriptSegment(1, 2, "hello")])
+    monkeypatch.setattr(orchestrator, "fetch_subtitles", lambda _, **kw: [TranscriptSegment(1, 2, "hello")])
     directories = []
     def download(url, directory):
         directories.append(directory)

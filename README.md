@@ -343,6 +343,25 @@ Ranges shorter than half the video duration use yt-dlp range downloads. Longer
 ranges reuse or download the full file. Original video timestamps are preserved.
 Subtitle retrieval and media downloading run in parallel on a cache miss.
 
+## Long videos and visual evidence
+
+Vidsight decodes a bounded scene sample (at most 240 candidate frames), removes
+near duplicates, prioritizes sampled scene changes and fills the remaining image
+slots across time. `VIDSIGHT_FRAME_DEDUP_THRESHOLD=0.01` controls the mean pixel
+difference threshold; `VIDSIGHT_SCENE_THRESHOLD=0.3` controls histogram changes
+(both 0–1). `diagnostics.duplicate_frames_removed` reports the count.
+
+When a range exceeds 600 seconds **and** its transcript exceeds the request
+budget, it is analyzed in windows of at most 600 seconds and synthesized with
+the same provider. The one-hour ingestion limit bounds this to at most six
+window requests plus one synthesis request. Warnings report splitting, reduced
+evidence and extra calls/costs; `diagnostics.analysis_calls` records actual calls.
+Short ranges keep a single request. This remains sampled evidence, not
+continuous viewing.
+
+`STT_LANGUAGES=vi,en` controls subtitle language priority. Audio chunk boundaries
+remove matching suffix/prefix words only where their timestamps overlap.
+
 ## Architecture
 
 The implementation architecture is documented with a dark-theme Mermaid

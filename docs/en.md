@@ -173,6 +173,29 @@ yt-dlp range downloading; time offsets are restored before returning evidence.
 Subtitles and media are fetched concurrently. Cache reuse does not bypass the
 3600-second / 500 MB limits.
 
+### Scene sampling and long videos
+
+The scene scan decodes at most 240 timestamped candidate frames. Consecutive
+near duplicates are removed before budgeting; sampled histogram changes have
+priority, with the remaining slots spread across time. Configure
+`VIDSIGHT_FRAME_DEDUP_THRESHOLD` (default 0.01 mean normalized pixel difference)
+and `VIDSIGHT_SCENE_THRESHOLD` (default 0.3 histogram distance), both in [0,1].
+Zero deduplication threshold removes exact pixel duplicates only. Counts and
+reduction warnings are returned, and the provider's image limit still applies.
+This scan can miss transitions between sampled timestamps.
+
+For ranges >600 seconds with transcripts over budget, map/reduce uses windows
+of at most 600 seconds followed by one synthesis request on the same provider.
+There are at most seven calls under the unchanged one-hour limit. Results report
+actual `diagnostics.analysis_calls`, missing/reduced evidence and possible extra
+costs. Short ranges and transcripts fitting the budget keep one call. No failed
+window causes a provider fallback. Token counts are aggregated only when all
+calls return those counts.
+
+`STT_LANGUAGES=vi,en` controls subtitle priority. Matching suffix/prefix words
+are removed at overlapping STT chunk boundaries; repetitions at distinct times
+are retained.
+
 - Vision is never inferred from a provider name alone; unknown models are
   text-only by default.
 - Images carry MIME type and original timestamps and are resized to the

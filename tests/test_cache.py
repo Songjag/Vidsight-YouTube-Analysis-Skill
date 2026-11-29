@@ -123,7 +123,7 @@ def test_second_question_does_not_download_or_fetch_subtitles(tmp_path, monkeypa
         path = directory / "source.mp4"
         path.write_bytes(b"media")
         return path, 100
-    def subtitles(identifier):
+    def subtitles(identifier, **kwargs):
         calls.append("subtitles")
         return [TranscriptSegment(1, 2, "evidence")]
     class Fake:
@@ -140,14 +140,15 @@ def test_second_question_does_not_download_or_fetch_subtitles(tmp_path, monkeypa
     second = analyzer.analyze(URL, "second?")
     assert calls == ["media", "subtitles"] or calls == ["subtitles", "media"]
     assert first["diagnostics"]["cache"] == "miss"
-    assert second["diagnostics"] == {"cache": "hit", "subtitles_cache": "hit", "download_range": False}
+    assert second["diagnostics"]["cache"] == second["diagnostics"]["subtitles_cache"] == "hit"
+    assert second["diagnostics"]["download_range"] is False
     assert second["source"] == "transcript-only"
     assert VideoResult.model_validate(second).analysis.text == "answer"
 
 
 def test_fetches_are_parallel(monkeypatch):
     barrier = threading.Barrier(2, timeout=3)
-    def subtitles(identifier):
+    def subtitles(identifier, **kwargs):
         barrier.wait()
         return []
     def download(url, directory):
@@ -188,7 +189,7 @@ def test_ytdlp_download_ranges(tmp_path, monkeypatch, start, end, ranged):
 
 def test_ranged_frames_keep_original_timestamps(tmp_path, monkeypatch):
     from test_http import image_block
-    monkeypatch.setattr(orchestrator, "fetch_subtitles", lambda _: [])
+    monkeypatch.setattr(orchestrator, "fetch_subtitles", lambda _, **kw: [])
     monkeypatch.setattr(youtube, "download_segment", lambda *args: CachedMedia(tmp_path / "fake", 100, 20, 30))
     def frames(path, start, end, count):
         assert (start, end) == (0, 10)
@@ -196,19 +197,20 @@ def test_ranged_frames_keep_original_timestamps(tmp_path, monkeypatch):
     monkeypatch.setattr(youtube, "extract_frames", frames)
     class Fake:
         def generate(self, request):
-            assert [b.timestamp for b in request.blocks] == [20, 29]
+            assert [b.timestamp for b in request.blocks] == [20]
             return VisionResponse("answer", "ollama", "m")
         def close(self):
             pass
     monkeypatch.setattr(orchestrator, "create_provider", lambda _: Fake())
     env = {"LLM_PROVIDER": "ollama", "LLM_MODEL": "m", "LLM_SUPPORTS_IMAGES": "true"}
     result = orchestrator.VideoAnalyzer(env).analyze(URL, start=20, end=30)
-    assert result["frame_timestamps"] == result["submitted_frame_timestamps"] == [20, 29]
+    assert result["frame_timestamps"] == [20, 29]
+    assert result["submitted_frame_timestamps"] == [20]  # Identical images are intentionally deduplicated.
 
 
 def test_subtitle_failure_is_not_cached(monkeypatch):
     analyzer = orchestrator.VideoAnalyzer({})
-    def unavailable(identifier):
+    def unavailable(identifier, **kwargs):
         raise ProviderResponseError("unavailable")
     monkeypatch.setattr(orchestrator, "fetch_subtitles", unavailable)
     assert analyzer._subtitles(ID)[1] == "miss"

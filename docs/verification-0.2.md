@@ -46,3 +46,29 @@ passed the checks above. No application behavior or MCP input was changed.
 Compatibility: all previous 103 tests still pass. MCP inputs are unchanged;
 `diagnostics` has a default in `VideoResult`, and raw timeline results now also
 explicitly include `submitted_frame_timestamps=[]`.
+
+## Milestone 3: evidence selection (2026-11-29)
+
+- PASS: `uv run --no-sync pytest -q`: **139 passed** (19 added cases).
+- PASS: `uv run --no-sync ruff check .`.
+- PASS: milestone 2 GitHub CI matrix, run `46279685145`.
+- Offline coverage: exact/near duplicate frames, threshold configuration, scene
+  priority, first/last frames, limits 1/2/4/12, subtitle language order, partial
+  overlap cleanup and retaining repetition at distinct timestamps.
+- PASS: a mocked 1800-second video produces three map calls and one synthesis,
+  exactly one provider creation/close, and aggregates only returned usage.
+  Short-range requests stay single-call; a failed map request stops immediately.
+- FAIL: prerequisite real vision probe against the configured OpenAI-compatible
+  gateway returned HTTP 400 after 1.206 s; no provider fallback was attempted.
+- FAIL (first media attempt): an estimated AV1 container frame count caused the
+  final seek to miss a real video frame. Bounded decoder threads and a bounded
+  backward seek fix this; an offline regression test covers the estimate error.
+- PASS (second media smoke): video `nykOeWgQcHM`, **2586 seconds**, **887 subtitle
+  segments**, **240 candidate frames**, **42 near duplicates removed**, **12
+  distinct frames selected**, elapsed **27.115 s**. Provider disabled; no AI
+  answer is claimed for this media test.
+- NOT TESTED: real AI map/reduce, pending a successful gateway request.
+
+Compatibility: existing tests are preserved. Subtitle fakes now accept the
+existing adapter's `languages` keyword; identical-frame assertions account for
+intentional deduplication. MCP input names and source/timestamp fields are kept.

@@ -90,7 +90,9 @@ def _download(url: str, directory: Path, max_duration: float, start: float = 0,
 
 
 def extract_frames(path: Path, start: float, end: float, count: int = 12) -> tuple[ImageBlock, ...]:
-    capture = cv2.VideoCapture(str(path))
+    # A server can have many CPU cores. Bound decoder threads per analysis to
+    # avoid FFmpeg allocating hundreds of AV1 workers for a small frame sample.
+    capture = cv2.VideoCapture(str(path), cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 1])
     result = []
     try:
         fps = capture.get(cv2.CAP_PROP_FPS)
@@ -104,13 +106,26 @@ def extract_frames(path: Path, start: float, end: float, count: int = 12) -> tup
         for index in indices:
             capture.set(cv2.CAP_PROP_POS_FRAMES, index)
             ok, frame = capture.read()
+            actual_index = index
+            if not ok and index == last:
+                # Some containers estimate frame_count from audio duration. A
+                # bounded seek backwards finds an actual final video frame.
+                for back in (1, 2, max(3, math.ceil(fps / 4)), max(4, math.ceil(fps / 2))):
+                    actual_index = max(first, index - back)
+                    capture.set(cv2.CAP_PROP_POS_FRAMES, actual_index)
+                    ok, frame = capture.read()
+                    if ok:
+                        break
             if not ok:
                 raise ProviderResponseError("A requested frame could not be decoded")
             image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
             image.thumbnail((1024, 1024))
             out = io.BytesIO()
             image.save(out, "JPEG")
-            result.append(ImageBlock(out.getvalue(), "image/jpeg", index / fps))
+            timestamp = capture.get(cv2.CAP_PROP_POS_MSEC) / 1000
+            if not math.isfinite(timestamp) or timestamp <= 0 and actual_index > 0:
+                timestamp = actual_index / fps
+            result.append(ImageBlock(out.getvalue(), "image/jpeg", timestamp))
     finally:
         capture.release()
     return tuple(result)
