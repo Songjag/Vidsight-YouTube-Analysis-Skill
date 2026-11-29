@@ -16,6 +16,8 @@ test is implied by an offline test result.
 - PASS: GitHub release `v0.1.0` published at baseline
   `7cc2dffd017dbf378b243104f718d9cf1892cc64`.
 - PENDING: GitHub CI matrix on Python 3.11, 3.12 and 3.13 after pushing this milestone.
+- FAIL (first CI attempt): setup-uv's floating `v10` reference was unavailable.
+  The workflow now pins the published action release tags.
 - NOT TESTED: real AI smoke tests (not required for release metadata changes).
 
 An early doctor attempt failed with `ModuleNotFoundError: cv2` while the original
