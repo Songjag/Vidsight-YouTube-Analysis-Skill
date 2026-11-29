@@ -331,6 +331,10 @@ and projector file; `auto` is text-only.
 Offline protocol and fake-runtime tests are separate from these real checks.
 Full commands and results are in [the 0.2 verification report](docs/verification-0.2.md).
 
+Directory submissions: [Glama (pending)](https://glama.ai/mcp/servers/Songjag/Vidsight-YouTube-Analysis-Skill)
+and [mcp.so (pending review)](https://github.com/chatmcp/mcpso/issues/1#issuecomment-7260028138).
+Pending links do not indicate an approved listing.
+
 ### Structured output and diagnostics
 
 For a model with verified JSON support, set `LLM_SUPPORTS_JSON_MODE=true` and
