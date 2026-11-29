@@ -40,6 +40,7 @@ jobs:
         run: |
           docker build --tag ghcr.io/songjag/vidsight:0.2.0 .
           docker run --rm --network=none -e LLM_PROVIDER=none -e STT_PROVIDER=none ghcr.io/songjag/vidsight:0.2.0 doctor
+          docker run --rm --network=none -e LLM_PROVIDER=none -e STT_PROVIDER=none -v vidsight-publish-cache:/home/vidsight/.cache/vidsight ghcr.io/songjag/vidsight:0.2.0 cache info
           uv run --locked python scripts/check_stdio.py --docker ghcr.io/songjag/vidsight:0.2.0
       - name: Publish image
         env:

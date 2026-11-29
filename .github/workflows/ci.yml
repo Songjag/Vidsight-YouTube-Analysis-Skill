@@ -49,5 +49,7 @@ jobs:
         run: docker build --tag vidsight:ci .
       - name: Offline container doctor
         run: docker run --rm --network=none -e LLM_PROVIDER=none -e STT_PROVIDER=none vidsight:ci doctor
+      - name: Non-root persistent cache volume
+        run: docker run --rm --network=none -e LLM_PROVIDER=none -e STT_PROVIDER=none -v vidsight-ci-cache:/home/vidsight/.cache/vidsight vidsight:ci cache info
       - name: Offline container stdio and supervised worker smoke
         run: uv run --locked python scripts/check_stdio.py --docker vidsight:ci
