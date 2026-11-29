@@ -26,7 +26,7 @@ passed the checks above. No application behavior or MCP input was changed.
 
 ## Milestone 2: cache and range downloads (2026-11-29)
 
-- PASS: `uv run --no-sync pytest -q`: **118 passed** (15 added cases).
+- PASS: `uv run --no-sync pytest -q`: **120 passed** (17 added cases).
 - PASS: `uv run --no-sync ruff check .`.
 - PASS: CLI `vidsight cache info` on a separate temporary cache.
 - Offline coverage: hit/miss, TTL, LRU eviction, language-sensitive captions,
@@ -35,8 +35,13 @@ passed the checks above. No application behavior or MCP input was changed.
   timestamps and a second question without repeated network ingestion.
 - FAIL: real YouTube ingestion smoke on `jNQXAC9IVRw` failed after **3.553 s**
   with sanitized `ProviderResponseError: YouTube download failed`.
-- NOT TESTED: real cache before/after timings; the first network download failed,
-  so no cache hit timing or successful real analysis is claimed.
+- FIXED: YouTube exposed separate video/audio streams, so the original `best`
+  selector had no compatible combined format. Added a <=480p split-stream option
+  and verified format selection offline against real yt-dlp.
+- PASS (second smoke): real 19-second video `jNQXAC9IVRw`, **9.537 s miss →
+  0.003 s hit**, exactly **one media download** across two questions. Six subtitle
+  segments were reused. This was `LLM_PROVIDER=none`, `source=raw-timeline`;
+  no AI inference latency or AI answer is claimed.
 
 Compatibility: all previous 103 tests still pass. MCP inputs are unchanged;
 `diagnostics` has a default in `VideoResult`, and raw timeline results now also

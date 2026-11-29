@@ -58,7 +58,8 @@ def _download(url: str, directory: Path, max_duration: float, start: float = 0,
     identifier = video_id(url)
     options = {"quiet": True, "no_warnings": True, "logger": QuietLogger(), "noplaylist": True,
                "socket_timeout": 30, "retries": 2, "fragment_retries": 2,
-               "format": "best[height<=480]/best", "outtmpl": str(directory / "source.%(ext)s"),
+               "format": "best[height<=480]/bestvideo[height<=480]+bestaudio/best",
+               "outtmpl": str(directory / "source.%(ext)s"),
                "max_filesize": 500_000_000}
     try:
         with YoutubeDL(options) as downloader:
@@ -77,7 +78,8 @@ def _download(url: str, directory: Path, max_duration: float, start: float = 0,
                 downloader.params["download_ranges"] = download_range_func(None, [(start, finish)])
                 downloader.params["force_keyframes_at_cuts"] = True
             info = downloader.extract_info(source, download=True)
-            path = Path(downloader.prepare_filename(info))
+            requested = info.get("requested_downloads") or []
+            path = Path(requested[0].get("filepath") or downloader.prepare_filename(info)) if requested else Path(downloader.prepare_filename(info))
             if not path.is_file():
                 raise ProviderResponseError("YouTube download did not produce a media file")
             if not 0 < path.stat().st_size <= 500_000_000:
