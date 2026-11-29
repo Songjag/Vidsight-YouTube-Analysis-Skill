@@ -132,10 +132,15 @@ JSON when strict configured analysis mode is disabled. No real `.env` was edited
 - PASS: official `mcp-publisher v1.8.21` archive SHA256 verification, followed by
   `/tmp/mcp-publisher validate`: `server.json is valid`. Validation is separate
   from authentication and publication.
+- PASS on GitHub Actions: CI `46291776767` (branch), `46291909054` (PR),
+  `46292098596` (merged master). Python **3.11 / 3.12 / 3.13** each passed tests,
+  lint, doctor and build. The Docker job built the default image and passed
+  offline doctor plus stdio/worker smoke with `--network=none`.
 - NOT TESTED locally: Docker build/runtime; neither Docker nor Podman is
-  installed. The CI Docker job builds the image and runs offline doctor plus
-  the stdio/worker smoke with `--network=none`; its result is recorded below
-  after the run completes.
+  installed. Container PASS refers to the actual GitHub-hosted runner above.
+- PASS: install the built wheel into a separate environment, then run the stdio
+  smoke using that environment's `vidsight` executable. No editable source
+  installation or local inference extra was used.
 - NOT TESTED: Windows process-tree termination/cache locks. These code paths
   are implemented but only Linux was exercised.
 
@@ -154,18 +159,23 @@ README carry a lag notice. Historical unverified Gemini/GIF claims were removed.
 
 ### External distribution status
 
-Pending execution: GitHub CI/release, GHCR and official MCP Registry publishing.
-The workflows use GitHub OIDC/GITHUB_TOKEN; no private key is committed.
+PR **#3** merged to `master` at `6055db73ae1c8ce4b69dbef046927aa9766720c2`
+after branch/PR CI passed. GitHub release, GHCR and official MCP Registry
+publishing are prepared; the latter workflow runs on release publication and
+uses GitHub OIDC/GITHUB_TOKEN. No private key is committed.
 
 - PyPI project `vidsight`: HTTP **404** on 2026-11-30 (name available at check).
-  No PyPI token or registered trusted publisher is available in this environment.
-  `publish-pypi.yml` and local distribution artifacts are prepared; publication
-  is not claimed. The required pending-publisher settings are documented in
-  [development.md](./development.md#publishing).
+  FAIL: actual OIDC publishing attempt, Actions run **46292222807**, returned
+  HTTP **422**, `invalid-publisher`: no publisher matching this repository,
+  `publish-pypi.yml` and environment `pypi` is registered. No package was uploaded.
+  The owner must configure a pending trusted publisher before rerunning; exact
+  settings are in [development.md](./development.md#publishing).
 - Glama: the server listing returned HTTP **404**. Current official FAQ directs
   source-server submissions through **Add MCP Server** with a GitHub URL.
   Unauthenticated directory HTML provides sign-in, not a submission form.
   `glama.json` declares the maintainer only; it is not a registration receipt.
 - mcp.so: web submission returns HTTP **403** from this environment. The
-  directory's `chatmcp/mcpso` repository accepts server submissions as GitHub
-  issues; submission/review status will be recorded after posting.
+  directory's official [submission thread](https://github.com/chatmcp/mcpso/issues/1)
+  requests repository links. **SUBMITTED / PENDING REVIEW**:
+  [Vidsight submission receipt](https://github.com/chatmcp/mcpso/issues/1#issuecomment-7260028138).
+  A comment receipt is not proof of an approved/live listing.
