@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@v10
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install locked dependencies
+        run: uv sync --locked --python '${{ matrix.python-version }}'
+      - name: Offline regression tests
+        run: uv run --locked pytest -q
+      - name: Lint
+        run: uv run --locked ruff check .
+      - name: Offline doctor
+        env:
+          LLM_PROVIDER: none
+          STT_PROVIDER: none
+        run: uv run --locked vidsight --env-file /dev/null doctor

@@ -182,5 +182,5 @@ The default tests use mock HTTP, fake local models, and generated media
 fixtures. Real provider or YouTube smoke tests are separate from CI and must be
 reported as `PASS`, `FAIL`, or `NOT TESTED`.
 
-See [development notes](./development.md). The project uses the MIT License
-when a `LICENSE` file is provided by the repository.
+See [development notes](./development.md). Vidsight is licensed under the
+[MIT License](../LICENSE).

@@ -373,5 +373,4 @@ as `PASS`, `FAIL`, or `NOT TESTED`.
 
 ## License
 
-The project uses the MIT License when a `LICENSE` file is provided by the
-repository.
+Vidsight is licensed under the [MIT License](LICENSE).

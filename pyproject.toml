@@ -8,7 +8,10 @@ build-backend = "hatchling.build"
 name = "vidsight"
 version = "0.1.0"
 description = "YouTube video analysis with pluggable cloud and local AI providers"
-authors = [{ name = "Weita Team", email = "weitanguyen@proton.me" }]
+authors = [{ name = "Weita Team", email = "contact@weita.org" }]
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
 requires-python = ">=3.11"
 keywords = ["youtube", "video-analysis", "mcp", "multimodal", "llm"]
 classifiers = [
@@ -44,6 +47,8 @@ dependencies = [
 vidsight = "vidsight.cli:main"
 
 [project.urls]
+Homepage = "https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill"
+Repository = "https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill"
 Contact = "mailto:contact@weita.org"
 
 [project.optional-dependencies]
