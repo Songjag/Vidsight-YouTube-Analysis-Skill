@@ -1,5 +1,7 @@
 # Vidsight
 
+> Bản dịch này có thể chậm hơn [bản English chuẩn](./en.md). Các thay đổi 0.2 và trạng thái kiểm thử mới nhất nằm ở bản English.
+
 Vidsight là bộ công cụ Python phân tích video YouTube bằng transcript có mốc
 thời gian và khung hình lấy mẫu. Dự án có AI provider, backend STT, CLI và MCP
 server chạy qua stdio.

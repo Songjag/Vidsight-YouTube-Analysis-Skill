@@ -1,0 +1,67 @@
+name: Publish MCP image and registry
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+concurrency:
+  group: publish-mcp-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv sync --locked
+      - name: Check release metadata
+        run: |
+          python - <<'PY'
+          import json, os, tomllib
+          from pathlib import Path
+          version = tomllib.loads(Path('pyproject.toml').read_text())['project']['version']
+          server = json.loads(Path('server.json').read_text())
+          assert server['version'] == version
+          assert server['packages'][0]['identifier'] == f'ghcr.io/songjag/vidsight:{version}'
+          if os.environ['GITHUB_EVENT_NAME'] == 'release':
+              assert json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())['release']['tag_name'] == f'v{version}'
+          PY
+      - name: Build and test image
+        run: |
+          docker build --tag ghcr.io/songjag/vidsight:0.2.0 .
+          docker run --rm --network=none -e LLM_PROVIDER=none -e STT_PROVIDER=none ghcr.io/songjag/vidsight:0.2.0 doctor
+          uv run --locked python scripts/check_stdio.py --docker ghcr.io/songjag/vidsight:0.2.0
+      - name: Publish image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username '${{ github.actor }}' --password-stdin
+          docker push ghcr.io/songjag/vidsight:0.2.0
+          docker logout ghcr.io
+      - name: Check public package visibility
+        run: |
+          docker image rm ghcr.io/songjag/vidsight:0.2.0
+          docker pull ghcr.io/songjag/vidsight:0.2.0 || {
+            echo 'Image uploaded, but anonymous pull failed. Set the GHCR package visibility to public and rerun this workflow.'
+            exit 1
+          }
+      - name: Download pinned MCP publisher
+        run: |
+          curl --fail --location --silent --show-error --output /tmp/mcp-publisher.tar.gz https://github.com/modelcontextprotocol/registry/releases/download/v1.8.21/mcp-publisher_linux_amd64.tar.gz
+          printf '%s\n' 'ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59  /tmp/mcp-publisher.tar.gz' | sha256sum --check
+          tar xzf /tmp/mcp-publisher.tar.gz -C /tmp mcp-publisher
+      - name: Validate and publish official registry entry
+        run: |
+          /tmp/mcp-publisher validate
+          /tmp/mcp-publisher login github-oidc
+          /tmp/mcp-publisher publish

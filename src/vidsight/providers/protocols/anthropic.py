@@ -1,6 +1,7 @@
 import base64
 
 from ..base import ImageBlock, UnsupportedCapabilityError, VisionRequest
+from ..usage import normalize_usage
 from .http import HTTPProvider
 
 
@@ -28,4 +29,6 @@ class AnthropicProvider(HTTPProvider):
 
     def decode(self, data: dict) -> tuple[str, dict | None, bool]:
         text = "".join(b["text"] for b in data["content"] if b.get("type") == "text")
-        return text, data.get("usage"), data.get("stop_reason") not in {"end_turn", "stop_sequence"}
+        usage = normalize_usage(data.get("usage"), "input_tokens", "output_tokens",
+                                input_additions=("cache_creation_input_tokens", "cache_read_input_tokens"))
+        return text, usage, data.get("stop_reason") not in {"end_turn", "stop_sequence"}

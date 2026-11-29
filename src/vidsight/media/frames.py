@@ -2,11 +2,55 @@ import io
 import math
 from dataclasses import replace
 
+import numpy as np
 from PIL import Image, UnidentifiedImageError
 
 from ..providers.base import (Capabilities, ImageBlock,
                               UnsupportedCapabilityError, VisionRequest)
 from .budget import fit_budget, temporal_sample
+
+
+def select_evidence_frames(images: tuple[ImageBlock, ...], limit: int,
+                           duplicate_threshold: float = .01,
+                           scene_threshold: float = .3) -> tuple[tuple[ImageBlock, ...], tuple[str, ...], int]:
+    """Compare small pixel samples; prioritize sampled scene cuts, then time coverage."""
+    kept, pixels, histograms = [], [], []
+    for block in sorted(images, key=lambda b: b.timestamp):
+        try:
+            with Image.open(io.BytesIO(block.data)) as image:
+                sample = np.asarray(image.convert("RGB").resize((32, 32)), dtype=np.float32) / 255
+        except (OSError, ValueError, Image.DecompressionBombError):
+            raise UnsupportedCapabilityError("Invalid frame during scene sampling") from None
+        if pixels and float(np.abs(sample - pixels[-1]).mean()) <= duplicate_threshold:
+            continue
+        histogram = np.concatenate([np.histogram(sample[:, :, channel], bins=16, range=(0, 1))[0]
+                                    for channel in range(3)]).astype(float)
+        histogram /= histogram.sum()
+        kept.append(block)
+        pixels.append(sample)
+        histograms.append(histogram)
+    removed = len(images) - len(kept)
+    warnings = [f"Đã bỏ {removed} frame trùng (near-duplicate sampled frames)."] if removed else []
+    if not kept or limit == 1:
+        selected = kept[:limit]
+    elif len(kept) <= limit:
+        selected = kept
+    else:
+        cuts = [(float(np.abs(histograms[i] - histograms[i - 1]).sum() / 2), i)
+                for i in range(1, len(kept) - 1)]
+        priority = [i for score, i in sorted(cuts, reverse=True) if score >= scene_threshold]
+        indices = {0, len(kept) - 1}
+        indices.update(priority[:min(max(0, limit - 2), limit // 2)])
+        for position in range(1, limit - 1):
+            if len(indices) == limit:
+                break
+            target = kept[0].timestamp + position * (kept[-1].timestamp - kept[0].timestamp) / (limit - 1)
+            indices.add(min((i for i in range(len(kept)) if i not in indices),
+                            key=lambda i: abs(kept[i].timestamp - target)))
+        selected = [kept[i] for i in sorted(indices)]
+    if len(selected) < len(kept):
+        warnings.append(f"Scene/time sampling selected {len(selected)}/{len(kept)} distinct frames; viewing is sparse.")
+    return tuple(selected), tuple(warnings), removed
 
 
 def sample_indices(count: int, limit: int) -> list[int]:

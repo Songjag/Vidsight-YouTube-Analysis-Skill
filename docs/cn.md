@@ -1,5 +1,7 @@
 # Vidsight
 
+> 此翻译可能落后于[英文标准文档](./en.md)。0.2 更新和最新验证状态请以英文为准。
+
 Vidsight 是一个 Python 工具包，用于结合带时间戳的字幕/转录文本和抽样视频
 帧分析 YouTube 视频。项目提供可配置的 AI provider、STT 后端、CLI 以及
 stdio MCP server。

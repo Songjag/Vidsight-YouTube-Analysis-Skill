@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Songjag/vidsight",
+  "title": "Vidsight",
+  "description": "Analyze YouTube videos with timestamped transcripts, sampled frames and configurable AI providers.",
+  "repository": {
+    "url": "https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill",
+    "source": "github"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/songjag/vidsight:0.2.0",
+      "transport": {"type": "stdio"},
+      "environmentVariables": [
+        {"name": "LLM_PROVIDER", "description": "Configured AI provider or none for raw timeline", "default": "auto"},
+        {"name": "LLM_MODEL", "description": "Verified model name"},
+        {"name": "LLM_API_KEY", "description": "Private provider key", "isSecret": true},
+        {"name": "LLM_BASE_URL", "description": "Custom API root when required"},
+        {"name": "LLM_SUPPORTS_IMAGES", "description": "Enable only for a verified vision model", "default": "false"}
+      ]
+    }
+  ]
+}

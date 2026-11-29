@@ -9,7 +9,7 @@ from vidsight.providers.transcription.base import TranscriptSegment
 
 @pytest.fixture
 def source(monkeypatch):
-    monkeypatch.setattr(orchestrator, "fetch_subtitles", lambda _: [TranscriptSegment(1, 2, "hello")])
+    monkeypatch.setattr(orchestrator, "fetch_subtitles", lambda _, **kw: [TranscriptSegment(1, 2, "hello")])
     monkeypatch.setattr(orchestrator.youtube, "download", lambda u, d: (Path(d) / "source.mp4", 10))
 
 

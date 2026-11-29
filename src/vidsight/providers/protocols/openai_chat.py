@@ -1,6 +1,7 @@
 import base64
 
 from ..base import ImageBlock, VisionRequest
+from ..usage import normalize_usage
 from .http import HTTPProvider
 
 
@@ -34,4 +35,5 @@ class OpenAIChatProvider(HTTPProvider):
 
     def decode(self, data: dict) -> tuple[str, dict | None, bool]:
         choice = data["choices"][0]
-        return choice["message"]["content"], data.get("usage"), choice.get("finish_reason") != "stop"
+        usage = normalize_usage(data.get("usage"), "prompt_tokens", "completion_tokens")
+        return choice["message"]["content"], usage, choice.get("finish_reason") != "stop"

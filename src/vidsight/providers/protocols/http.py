@@ -13,6 +13,21 @@ import httpx
 from ..base import (AuthenticationError, ProviderError, ProviderResponseError,
                     ProviderTimeoutError, RateLimitError, VisionRequest, VisionResponse)
 from ..config import ProviderConfig
+from ..structured import structured_request, validate_analysis
+
+# Only these public protocol categories can leave the adapter. Arbitrary body
+# strings (including values that happen to look like keys) are never echoed.
+GATEWAY_ERROR_TYPES = {"upstream_error", "client_not_allowed", "invalid_request_error",
+                       "authentication_error", "permission_error", "rate_limit_error",
+                       "not_found_error", "api_error", "overloaded_error"}
+
+
+def gateway_error_type(response: httpx.Response) -> str | None:
+    try:
+        value = response.json()["error"]["type"]
+        return value if isinstance(value, str) and value in GATEWAY_ERROR_TYPES else None
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 class HTTPProvider:
@@ -33,6 +48,7 @@ class HTTPProvider:
                                              urlsplit(self.config.base_url).hostname)
             self._logged = True
         deadline = time.monotonic() + self.config.timeout
+        upstream_retried = False
         for attempt in range(self.config.max_retries + 1):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -41,7 +57,7 @@ class HTTPProvider:
             try:
                 response = self.client.post(self.config.base_url + path, headers=headers,
                                             json=payload, timeout=remaining)
-            except (httpx.TimeoutException, httpx.NetworkError) as exc:
+            except httpx.TransportError as exc:
                 error = ProviderTimeoutError if isinstance(exc, httpx.TimeoutException) else ProviderResponseError
                 failure = error(f"{self.config.provider}: connection/timeout; check endpoint availability")
                 # Do not retain httpx exceptions containing request URLs/headers as public causes.
@@ -56,9 +72,14 @@ class HTTPProvider:
                         raise ProviderResponseError(f"{self.config.provider}: expected response object")
                     return data
                 error = AuthenticationError if status in {401, 403} else RateLimitError if status == 429 else ProviderResponseError
-                failure = error(f"{self.config.provider}: HTTP {status}; check credentials, model and endpoint")
-                if status not in {408, 409, 425, 429} and not 500 <= status < 600:
+                category = gateway_error_type(response)
+                detail = f"; gateway error.type={category}" if category else ""
+                failure = error(f"{self.config.provider}: HTTP {status}{detail}; check credentials, model and endpoint")
+                upstream_retry = status == 400 and category == "upstream_error" and not upstream_retried
+                if status not in {408, 409, 425, 429} and not 500 <= status < 600 and not upstream_retry:
                     raise failure
+                if upstream_retry:
+                    upstream_retried = True
                 retry_after = response.headers.get("Retry-After", "")
                 if retry_after:
                     try:
@@ -78,9 +99,8 @@ class HTTPProvider:
 
     def generate(self, request: VisionRequest) -> VisionResponse:
         from ...media.frames import prepare_request
-        if self.config.json_mode and request.response_format is None:
-            from dataclasses import replace
-            request = replace(request, response_format="json_object")
+        if self.config.json_mode:
+            request = structured_request(request)
         request, warnings = prepare_request(request, self.config.capabilities)
         path, headers, payload = self.encode(request)
         data = self.post(path, headers, payload)
@@ -93,6 +113,7 @@ class HTTPProvider:
         except (KeyError, IndexError, TypeError, ValueError, AttributeError):
             raise ProviderResponseError(f"{self.config.provider}: empty or malformed response") from None
         valid = None
+        structured = validate_analysis(text, self.config.provider) if self.config.json_mode else None
         if request.response_format:
             try:
                 json.loads(text)
@@ -102,7 +123,7 @@ class HTTPProvider:
         if truncated:
             warnings += ("Provider output is incomplete (finish reason).",)
         return VisionResponse(text, self.config.provider, self.config.model, usage,
-                              warnings, truncated, valid)
+                              warnings, truncated, valid, structured)
 
     def encode(self, request: VisionRequest) -> tuple[str, dict, dict]:
         raise NotImplementedError

@@ -12,8 +12,11 @@ from mcp.server.stdio import stdio_server
 from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from . import __version__
 from .core.orchestrator import VideoAnalyzer
+from .core.supervisor import BoundedAnalyzer
 from .providers.base import ProviderError, VisionResponse
+from .providers.config import integer
 from .providers.transcription.base import TranscriptSegment
 
 
@@ -50,6 +53,7 @@ class VideoResult(BaseModel):
     submitted_frame_timestamps: list[float] = Field(default_factory=list)
     analysis: VisionResponse | None
     warnings: list[str]
+    diagnostics: dict = Field(default_factory=dict)
 
 
 INPUTS = {
@@ -70,15 +74,16 @@ def error_result(code: str, message: str) -> CallToolResult:
 
 
 class MCPApplication:
-    """Bound one analysis at a time; keep worker alive through cleanup on cancellation."""
+    """Bound concurrency and wait for supervised worker cleanup on cancellation."""
 
     def __init__(self, env: Mapping[str, str], *, analyzer: VideoAnalyzer | None = None):
-        self.server = Server("vidsight", version="0.1.0",
+        self.server = Server("vidsight", version=__version__,
                              instructions="Use source/warnings/timestamps to qualify conclusions. Raw timeline is not AI analysis.")
         self._limiter = anyio.CapacityLimiter(1)
         self._configuration_error: str | None = None
         try:
-            self._analyzer = analyzer if analyzer is not None else VideoAnalyzer(dict(env))
+            self._limiter = anyio.CapacityLimiter(integer(env, "MCP_MAX_CONCURRENT", 1, 1))
+            self._analyzer = analyzer if analyzer is not None else BoundedAnalyzer(dict(env))
         except ProviderError as exc:
             self._analyzer = None
             self._configuration_error = str(exc)
@@ -112,7 +117,7 @@ class MCPApplication:
             # ProviderError messages are the pipeline's sanitized public contract.
             return error_result(type(exc).__name__, str(exc))
         except TimeoutError:
-            return error_result("ProviderTimeoutError", "Operation timed out; narrow the time range or check endpoint availability.")
+            return error_result("ProviderTimeoutError", "Operation exceeded the total time budget; narrow the range or check VIDSIGHT_ANALYZE_TIMEOUT_SEC and endpoint availability.")
         except Exception:
             # Third-party or output validation exceptions can contain media/credentials.
             logging.getLogger(__name__).error("Vidsight tool failed with an unexpected internal error")

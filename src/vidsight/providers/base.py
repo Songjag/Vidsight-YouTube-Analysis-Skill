@@ -79,6 +79,7 @@ class VisionResponse:
     warnings: tuple[str, ...] = ()
     truncated: bool = False
     valid_json: bool | None = None
+    structured: dict | None = None
 
 
 class VisionProvider(Protocol):

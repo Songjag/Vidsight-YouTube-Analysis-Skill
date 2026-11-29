@@ -1,0 +1,10 @@
+# Allow only build inputs. In particular, never send .env files or media.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!src/**
+**/__pycache__/
+**/*.pyc

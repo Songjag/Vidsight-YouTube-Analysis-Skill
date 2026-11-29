@@ -1,4 +1,6 @@
-# Vidsight
+# Vidsight 0.2.0
+
+This is the canonical guide. Translations and the README overview may lag behind it.
 
 Vidsight is a Python toolkit for analyzing YouTube videos from timestamped
 transcripts and sampled frames. It provides configurable AI providers, STT
@@ -11,7 +13,7 @@ backends, a CLI, and an MCP server over stdio.
 
 Architecture: [diagram and implementation notes](./architecture.md).
 
-Real test activity: [YouTube analysis test](./test-activity.md).
+Actual checks, smoke failures and untested backends: [0.2 verification](./verification-0.2.md).
 
 ## Features
 
@@ -64,6 +66,12 @@ uv run vidsight --env-file .env analyze \
 `doctor` validates configuration offline. Its `network_checked=false` and
 `model_inference_tested=false` fields do not prove endpoint connectivity.
 
+`uv run vidsight --env-file .env doctor --probe` explicitly sends a synthetic
+1×1 image to the selected image-enabled model. Results distinguish acceptance,
+expected color matching, failure and inconclusive answers without exposing the
+model's raw output. This limited probe does not certify general vision. It may
+incur cost; no provider is selected as a fallback. Local-only policy still applies.
+
 ## Configuration
 
 Non-empty `LLM_*` values take precedence over matching legacy variables, and
@@ -75,10 +83,13 @@ LLM_PROVIDER=auto
 LLM_MODEL=
 LLM_TIMEOUT_SEC=180
 LLM_MAX_RETRIES=3
+LLM_MAX_TOKENS=1024
 LLM_MAX_IMAGES=12
 LLM_IMAGE_MAX_SIDE=1024
 LLM_ALLOW_CLOUD=true
 LLM_NATIVE_VIDEO=false
+VIDSIGHT_ANALYZE_TIMEOUT_SEC=900
+MCP_MAX_CONCURRENT=1
 STT_PROVIDER=auto
 ```
 
@@ -131,6 +142,43 @@ LLM_ALLOW_CLOUD=false
 GGUF does not download models. Vision requires an explicitly supported handler
 and projector file; the automatic handler is text-only.
 
+For LLaVA-1.5 vision set `GGUF_CHAT_HANDLER=llava-1.5`,
+`GGUF_MMPROJ_PATH=/models/matching-mmproj.gguf` and `LLM_SUPPORTS_IMAGES=true`.
+**NOT TESTED (2026-11-30):** real LLaVA-1.5 + mmproj inference; this environment
+has no model/projector or runtime. `uv sync --extra local --no-build` could not
+install a compatible prebuilt `llama-cpp-python` wheel. Fake runtime tests do not
+replace this smoke test. See [verification](./verification-0.2.md).
+
+### JSON responses, usage and retries
+
+For verified JSON-capable models, enable both `LLM_SUPPORTS_JSON_MODE=true`
+and `LLM_JSON_MODE=true`. The fixed schema is:
+
+```json
+{"summary":"...","timeline_points":[{"start":0,"end":2,"point":"..."}],"answer":"..."}
+```
+
+Pydantic rejects extra/missing fields, invalid types and negative/reversed or
+nonfinite timestamps. Invalid JSON/schema raises a sanitized
+`ProviderResponseError`. Successful results keep `analysis.text` and add
+`analysis.structured`; ordinary non-JSON requests retain their previous behavior.
+Anthropic JSON mode remains unsupported. Schema instructions and the configurable
+`LLM_MAX_TOKENS` output reserve are included before budgeting, including each
+map/reduce call.
+
+Usage contains only reported nonnegative integer token counts, normalized to
+`input_tokens`, `output_tokens` and `total_tokens`. Missing usage is null; a
+missing total can be summed from reported input/output counts. Anthropic input
+includes reported cache-read/cache-creation tokens. Gemini's reported total is
+preserved even when it also includes reasoning tokens.
+
+`LLM_MAX_RETRIES=3` permits up to three retries **after** the initial attempt,
+within `LLM_TIMEOUT_SEC`. Auth errors and ordinary 400s are not retried. The
+explicit gateway exception is HTTP 400 with `error.type=upstream_error`: at most
+one retry, bounded by the same configured retry/time limits. `max_retries=0`
+disables it. Allowlisted categories such as `client_not_allowed` appear in
+diagnostics while arbitrary response strings, raw messages and keys stay hidden.
+
 ## MCP server
 
 ```sh
@@ -149,9 +197,112 @@ Results contain `source`, `timeline`, `frame_timestamps`,
 `submitted_frame_timestamps`, `analysis`, and `warnings`. Errors have
 `isError=true` and sanitized `error.code`/`error.message`.
 
-See [the MCP specification](./mcp-proposal.md).
+See [the MCP contract](./mcp-proposal.md) and the
+[Vietnamese installation guide](./HUONG-DAN-CAI-MCP.md) for complete setup.
+
+### Concurrency and total timeout
+
+`MCP_MAX_CONCURRENT=1` is the default CapacityLimiter size. A higher positive
+integer permits simultaneous video jobs, each with its own worker process and
+temporary directory. It increases CPU/RAM consumption, disk traffic and concurrent
+provider costs. Cache reads/writes/clear are coordinated across processes by OS
+locks; concurrent cold misses can still download the same video twice.
+
+`VIDSIGHT_ANALYZE_TIMEOUT_SEC=900` is the CLI/MCP execution budget, covering
+YouTube retrieval, cache locks, decoding, STT and all AI window/synthesis calls.
+It starts when a queued MCP job acquires a slot; queue wait is excluded. Configure
+your client's tool timeout to include queue wait plus this budget (e.g. 1200s for
+a single active job). A timeout kills the owned process tree (including ffmpeg)
+before removing temporary files and returns the existing `ProviderTimeoutError`.
+On cancellation the server waits for completion or the budget before cleanup and
+slot release. Abruptly killing the server itself is outside this cleanup guarantee.
+The direct Python `VideoAnalyzer` API stays synchronous without this supervisor.
+Windows process-tree cleanup is implemented but has not been exercised on Windows.
+
+## Docker
+
+The default image includes ffmpeg, Python 3.13 and dependencies installed with
+`uv sync --locked --no-dev --no-editable`, without inference extras. It runs as
+non-root uid 10001. Build context excludes `.env`, models, media and caches.
+
+```sh
+docker build -t vidsight:0.2.0 .
+docker run --rm --network=none -e LLM_PROVIDER=none -e STT_PROVIDER=none \
+  vidsight:0.2.0 doctor
+docker run --rm -i --env-file .env \
+  -v vidsight-cache:/home/vidsight/.cache/vidsight vidsight:0.2.0
+```
+
+Do not use `-t`: stdin/stdout carry JSON-RPC. Docker's `--env-file` expects literal
+`NAME=value` lines, without dotenv quotes or interpolation. Alternatively mount a
+private `.env` read-only and pass `--env-file /config/vidsight.env serve` after the
+image name. The named volume persists public evidence; remove it to clear storage.
+Local AI models and optional native libraries are not bundled. A host's loopback
+address is not reachable as `127.0.0.1` from inside the container; configuring an
+accessible host/LAN endpoint also requires permission under `LLM_ALLOW_CLOUD`.
+
+Client configuration (absolute env path; image built locally as above):
+
+```json
+{
+  "mcpServers": {
+    "vidsight": {
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "--env-file", "/absolute/path/vidsight.env",
+               "-v", "vidsight-cache:/home/vidsight/.cache/vidsight", "vidsight:0.2.0"]
+    }
+  }
+}
+```
+
+Image/registry/PyPI publication status is tracked in the
+[verification report](./verification-0.2.md); a checked-in workflow is not proof
+of a published image or package.
 
 ## Evidence, limits, and privacy
+
+### Persistent evidence cache
+
+Media, subtitles and duration/download metadata are cached in `~/.cache/vidsight/`
+by video ID. `VIDSIGHT_CACHE_MAX_MB` defaults to 2048 (0 disables persistence),
+`VIDSIGHT_CACHE_TTL_DAYS` to 7, and `VIDSIGHT_CACHE_DIR` can override the location.
+Expiry and LRU eviction bound disk use. `doctor` shows the configured directory
+without fetching evidence. AI responses and credentials are never cached.
+
+```sh
+uv run vidsight cache info
+uv run vidsight cache clear
+```
+
+Results add an optional `diagnostics` object with `cache=hit|miss`,
+`subtitles_cache=hit|miss|disabled`, and `download_range`. Existing result payloads
+without `diagnostics` remain valid. Short segments (<50% of total duration) use
+yt-dlp range downloading; time offsets are restored before returning evidence.
+Subtitles and media are fetched concurrently. Cache reuse does not bypass the
+3600-second / 500 MB limits.
+
+### Scene sampling and long videos
+
+The scene scan decodes at most 240 timestamped candidate frames. Consecutive
+near duplicates are removed before budgeting; sampled histogram changes have
+priority, with the remaining slots spread across time. Configure
+`VIDSIGHT_FRAME_DEDUP_THRESHOLD` (default 0.01 mean normalized pixel difference)
+and `VIDSIGHT_SCENE_THRESHOLD` (default 0.3 histogram distance), both in [0,1].
+Zero deduplication threshold removes exact pixel duplicates only. Counts and
+reduction warnings are returned, and the provider's image limit still applies.
+This scan can miss transitions between sampled timestamps.
+
+For ranges >600 seconds with transcripts over budget, map/reduce uses windows
+of at most 600 seconds followed by one synthesis request on the same provider.
+There are at most seven calls under the unchanged one-hour limit. Results report
+actual `diagnostics.analysis_calls`, missing/reduced evidence and possible extra
+costs. Short ranges and transcripts fitting the budget keep one call. No failed
+window causes a provider fallback. Token counts are aggregated only when all
+calls return those counts.
+
+`STT_LANGUAGES=vi,en` controls subtitle priority. Matching suffix/prefix words
+are removed at overlapping STT chunk boundaries; repetitions at distinct times
+are retained.
 
 - Vision is never inferred from a provider name alone; unknown models are
   text-only by default.
@@ -178,9 +329,9 @@ uv run ruff check .
 uv run vidsight doctor
 ```
 
-The default tests use mock HTTP, fake local models, and generated media
+The **197** default tests use mock HTTP, fake local models, real subprocesses and generated media
 fixtures. Real provider or YouTube smoke tests are separate from CI and must be
 reported as `PASS`, `FAIL`, or `NOT TESTED`.
 
-See [development notes](./development.md). The project uses the MIT License
-when a `LICENSE` file is provided by the repository.
+See [development notes](./development.md) for build/release checks. Vidsight is licensed under the
+[MIT License](../LICENSE).

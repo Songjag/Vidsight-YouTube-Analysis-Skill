@@ -1,6 +1,7 @@
 import importlib
 import logging
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Mapping
 from urllib.parse import urlsplit
@@ -20,9 +21,17 @@ class STTConfig:
     api_key: str = field(default="", repr=False)
     max_bytes: int = 25_000_000
     timeout: float = 180
+    languages: tuple[str, ...] = ("vi", "en")
 
 
 def resolve_stt(env: Mapping[str, str]) -> STTConfig:
+    languages = tuple(dict.fromkeys(part.strip() for part in (env.get("STT_LANGUAGES") or "vi,en").split(",")))
+    if not all(re.fullmatch(r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*", part) for part in languages):
+        raise ConfigurationError("STT_LANGUAGES: use ordered comma-separated language codes, for example vi,en")
+    return replace(_resolve_stt(env), languages=languages)
+
+
+def _resolve_stt(env: Mapping[str, str]) -> STTConfig:
     name = env.get("STT_PROVIDER") or "auto"
     if name not in {"auto", "none", "youtube_subtitles", "groq_whisper", "openai_whisper", "openai_compatible", "faster_whisper"}:
         raise ConfigurationError("Unknown STT_PROVIDER")
