@@ -110,3 +110,62 @@ JPEG rounding while checking the same dominant color; the full suite then passed
 Compatibility: the three MCP inputs and evidence fields are preserved. JSON mode
 is opt-in; legacy explicit `response_format` retains `valid_json=false` for invalid
 JSON when strict configured analysis mode is disabled. No real `.env` was edited.
+
+## Milestone 5: product and distribution (2026-11-30)
+
+- PASS: `uv sync --python 3.13`, package upgraded to **0.2.0** in the isolated
+  environment. The optional STT lock selected a yanked `av==18.1.0`; a targeted
+  `uv lock --upgrade-package av` moved that resolution to **18.1.1**.
+- PASS: `uv run --no-sync pytest -q`: **197 passed** (17 cases added since
+  milestone 4); `uv run --no-sync ruff check .`.
+- PASS: `LLM_PROVIDER=none STT_PROVIDER=none uv run --locked vidsight
+  --env-file /dev/null doctor`: offline, no inference/network claim.
+- PASS: `uv run --locked python scripts/check_stdio.py`: actual CLI subprocess
+  initialize/version 0.2.0, three tools, supervised typed error and ping.
+- PASS: real subprocess tests for raw cached results, total CLI timeout, process
+  group/descendant termination and owned temporary-file cleanup on Linux; OS
+  cache locking across processes. MCP tests cover concurrency 1/2, invalid
+  configuration, cancellation cleanup and the existing timeout error code.
+- PASS: `uv build`: wheel and sdist **0.2.0**. Archive inspection found no private
+  `.env`, user instructions, model weights or media. Release checksums are
+  generated alongside the artifacts.
+- PASS: official `mcp-publisher v1.8.21` archive SHA256 verification, followed by
+  `/tmp/mcp-publisher validate`: `server.json is valid`. Validation is separate
+  from authentication and publication.
+- NOT TESTED locally: Docker build/runtime; neither Docker nor Podman is
+  installed. The CI Docker job builds the image and runs offline doctor plus
+  the stdio/worker smoke with `--network=none`; its result is recorded below
+  after the run completes.
+- NOT TESTED: Windows process-tree termination/cache locks. These code paths
+  are implemented but only Linux was exercised.
+
+Compatibility: the same three tools, inputs, evidence fields and safe error
+codes remain. `VideoAnalyzer` is still a synchronous injectable API. CLI/MCP
+supervise it in an owned process; startup adds latency that was **not included**
+in the earlier direct-pipeline cache timings. Execution timeout excludes MCP
+queue wait; cancellation waits for cleanup/completion or this budget. Cache
+locks serialize transactions, but concurrent first-time downloads can duplicate
+inbound work. No real `.env` was changed.
+
+The previously referenced `HUONG-DAN-CAI-MCP.md` did not exist. A new guide was
+written from the implemented behavior in `docs/`, along with the missing MCP
+contract/development documents. `docs/en.md` is canonical; translations and the
+README carry a lag notice. Historical unverified Gemini/GIF claims were removed.
+
+### External distribution status
+
+Pending execution: GitHub CI/release, GHCR and official MCP Registry publishing.
+The workflows use GitHub OIDC/GITHUB_TOKEN; no private key is committed.
+
+- PyPI project `vidsight`: HTTP **404** on 2026-11-30 (name available at check).
+  No PyPI token or registered trusted publisher is available in this environment.
+  `publish-pypi.yml` and local distribution artifacts are prepared; publication
+  is not claimed. The required pending-publisher settings are documented in
+  [development.md](./development.md#publishing).
+- Glama: the server listing returned HTTP **404**. Current official FAQ directs
+  source-server submissions through **Add MCP Server** with a GitHub URL.
+  Unauthenticated directory HTML provides sign-in, not a submission form.
+  `glama.json` declares the maintainer only; it is not a registration receipt.
+- mcp.so: web submission returns HTTP **403** from this environment. The
+  directory's `chatmcp/mcpso` repository accepts server submissions as GitHub
+  issues; submission/review status will be recorded after posting.

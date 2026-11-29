@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import time
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -43,6 +44,42 @@ class CachedMedia:
 class VideoCache:
     def __init__(self, config: CacheConfig, *, clock: Callable[[], float] = time.time):
         self.config, self.clock = config, clock
+        self._lock_depth = 0
+
+    @contextmanager
+    def _locked(self):
+        # CLI commands and supervised MCP jobs use different processes. Keep
+        # media + metadata updates atomic with respect to readers/clear/prune.
+        with _LOCK:
+            if self._lock_depth:
+                yield
+                return
+            root = self.config.directory
+            if root.is_symlink():
+                raise ConfigurationError("Cache directories must not be symbolic links")
+            root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            lock_path = root / ".lock"
+            if lock_path.is_symlink():
+                raise ConfigurationError("Cache lock must not be a symbolic link")
+            descriptor = os.open(lock_path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            try:
+                if os.name == "posix":
+                    import fcntl
+                    fcntl.flock(descriptor, fcntl.LOCK_EX)
+                else:
+                    import msvcrt
+                    if not os.fstat(descriptor).st_size:
+                        os.write(descriptor, b"0")
+                    os.lseek(descriptor, 0, os.SEEK_SET)
+                    msvcrt.locking(descriptor, msvcrt.LK_LOCK, 1)
+                self._lock_depth += 1
+                try:
+                    yield
+                finally:
+                    self._lock_depth -= 1
+            finally:
+                # Closing the descriptor releases the OS lock, including on kill.
+                os.close(descriptor)
 
     def _entry(self, identifier: str) -> Path:
         if not _IDENTIFIER.fullmatch(identifier):
@@ -90,7 +127,7 @@ class VideoCache:
                   end: float | None = None) -> CachedMedia | None:
         if not self.config.max_bytes:
             return None
-        with _LOCK:
+        with self._locked():
             entry = self._entry(identifier)
             for key in dict.fromkeys(("full", self._range_key(start, end))):
                 data = self._read(entry / f"{key}.json")
@@ -119,7 +156,7 @@ class VideoCache:
         size = media.path.stat().st_size
         if not 0 < size <= min(500_000_000, self.config.max_bytes):
             return
-        with _LOCK:
+        with self._locked():
             entry = self._entry(identifier)
             key = self._range_key(start, end) if media.range_end is not None else "full"
             entry.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -137,7 +174,7 @@ class VideoCache:
     def get_subtitles(self, identifier: str, languages: tuple[str, ...]) -> list[TranscriptSegment] | None:
         if not self.config.max_bytes:
             return None
-        with _LOCK:
+        with self._locked():
             entry = self._entry(identifier)
             data = self._read(entry / "subtitles.json")
             if data is None or data.get("languages") != list(languages):
@@ -154,7 +191,7 @@ class VideoCache:
                       segments: list[TranscriptSegment]) -> None:
         if not self.config.max_bytes:
             return
-        with _LOCK:
+        with self._locked():
             self._write(self._entry(identifier) / "subtitles.json",
                         {"languages": languages, "segments": [asdict(s) for s in segments]})
             self.prune()
@@ -171,7 +208,7 @@ class VideoCache:
         return sum(p.stat().st_size for p in entry.iterdir() if p.is_file() and not p.is_symlink())
 
     def prune(self) -> None:
-        with _LOCK:
+        with self._locked():
             entries = self._entries()
             for entry in entries:
                 if not any(self._read(p) is not None for p in entry.glob("*.json")):
@@ -187,7 +224,7 @@ class VideoCache:
                 total -= sizes[entry]
 
     def info(self) -> dict:
-        with _LOCK:
+        with self._locked():
             self.prune()
             entries = self._entries()
             return {"directory": str(self.config.directory), "videos": len(entries),
@@ -195,7 +232,7 @@ class VideoCache:
                     "max_bytes": self.config.max_bytes, "ttl_days": self.config.ttl_seconds / 86400}
 
     def clear(self) -> dict:
-        with _LOCK:
+        with self._locked():
             entries = self._entries()
             size = sum(self._size(p) for p in entries)
             for entry in entries:

@@ -146,7 +146,9 @@ async def test_initialize_list_call_real_pipeline_mock_media(monkeypatch):
     provider = Provider()
     monkeypatch.setattr(orchestrator, "create_provider", lambda _: provider)
     for env, source in [({}, "raw-timeline"), ({"LLM_PROVIDER": "ollama", "LLM_MODEL": "test-model"}, "transcript-only")]:
-        app = MCPApplication(env)
+        # Inject the in-process pipeline so media/provider monkeypatches remain
+        # local. Production CLI/MCP uses the process supervisor tested separately.
+        app = MCPApplication(env, analyzer=orchestrator.VideoAnalyzer(env))
         async with create_connected_server_and_client_session(app.server) as client:
             listed = await client.list_tools()
             assert len(listed.tools) == 3
@@ -212,3 +214,44 @@ async def test_cancellation_waits_for_cleanup():
             await anyio.sleep(.01)
             assert not cleaned.is_set()
             release.set()
+
+
+@pytest.mark.asyncio
+async def test_configurable_parallelism_is_bounded_and_keeps_event_loop_responsive():
+    release = threading.Event()
+    calls = []
+    class Blocking:
+        def analyze(self, **kwargs):
+            calls.append(threading.get_ident())
+            assert release.wait(3)
+            return RAW
+    app = MCPApplication({"MCP_MAX_CONCURRENT": "2"}, analyzer=Blocking())
+    with anyio.fail_after(5):
+        async with anyio.create_task_group() as group:
+            for _ in range(3):
+                group.start_soon(app.call_tool, "watch_video_overview", {"url": URL})
+            while len(calls) < 2:
+                await anyio.sleep(.01)
+            await anyio.sleep(.02)
+            assert len(calls) == 2 and threading.get_ident() not in calls
+            release.set()
+    assert len(calls) == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", ["0", "-1", "1.5", "nan"])
+async def test_invalid_concurrency_is_a_safe_configuration_error(value):
+    app = MCPApplication({"MCP_MAX_CONCURRENT": value})
+    assert len(await app.list_tools()) == 3
+    assert error_code(await app.call_tool("watch_video_overview", {"url": URL})) == "ConfigurationError"
+
+
+@pytest.mark.asyncio
+async def test_total_timeout_uses_existing_safe_tool_error():
+    class TimedOut:
+        def analyze(self, **kwargs):
+            raise TimeoutError("private-key and full transcript")
+    result = await MCPApplication({}, analyzer=TimedOut()).call_tool("watch_video_overview", {"url": URL})
+    assert error_code(result) == "ProviderTimeoutError"
+    assert "VIDSIGHT_ANALYZE_TIMEOUT_SEC" in result.content[0].text
+    assert "private-key" not in result.content[0].text

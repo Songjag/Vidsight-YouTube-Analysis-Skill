@@ -9,7 +9,8 @@ from dataclasses import replace
 
 from PIL import Image
 
-from .core.orchestrator import VideoAnalyzer
+from . import __version__
+from .core.supervisor import BoundedAnalyzer
 from .media.cache import CacheConfig, VideoCache
 from .media.frames import prepare_request
 from .providers.base import ImageBlock, ProviderError, VisionRequest
@@ -75,6 +76,7 @@ def doctor(env: dict[str, str], *, probe: bool = False) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="vidsight")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--env-file", default=".env")
     commands = parser.add_subparsers(dest="command", required=True)
     diagnostics = commands.add_parser("doctor", help="Validate offline; --probe explicitly tests one image")
@@ -102,10 +104,17 @@ def main() -> None:
             store = VideoCache(CacheConfig.from_env(env))
             output = store.info() if args.action == "info" else store.clear()
         else:
-            output = VideoAnalyzer(env).analyze(args.url, args.question, args.start, args.end, args.require_vision)
+            output = BoundedAnalyzer(env).analyze(url=args.url, question=args.question,
+                start=args.start, end=args.end, require_vision=args.require_vision)
         print(json.dumps(output, ensure_ascii=False, indent=2))
         if args.command == "doctor" and output.get("probe", {}).get("status") == "fail":
             raise SystemExit(2)
     except ProviderError as exc:
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+    except TimeoutError:
+        print("ProviderTimeoutError: Analysis exceeded the total time budget; narrow the range or check VIDSIGHT_ANALYZE_TIMEOUT_SEC.", file=sys.stderr)
+        raise SystemExit(2) from None
+    except Exception:
+        print("InternalError: Command failed internally; run vidsight doctor and check installation.", file=sys.stderr)
         raise SystemExit(2) from None

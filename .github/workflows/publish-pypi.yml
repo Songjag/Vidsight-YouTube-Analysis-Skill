@@ -1,0 +1,23 @@
+name: Publish PyPI
+
+# Requires the owner to register this workflow as a PyPI trusted publisher.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv build
+      - name: Publish through PyPI OIDC
+        run: uv publish --trusted-publishing always

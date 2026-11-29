@@ -6,8 +6,9 @@ and developer experience.
 
 ## Before you start
 
-1. Read the [README](README.md) and the project instructions in
-   [AGENTS.md](AGENTS.md).
+1. Read the [canonical guide](docs/en.md) and
+   [development checks](docs/development.md). Follow local `AGENTS.md`
+   instructions when present.
 2. Search existing issues and pull requests before starting substantial work.
 3. For a large feature or an architectural change, open an issue first so the
    design and scope can be discussed.

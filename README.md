@@ -1,3 +1,5 @@
+<!-- mcp-name: io.github.Songjag/vidsight -->
+
 <div align="center">
 
 # Vidsight
@@ -12,7 +14,7 @@ Read the spoken content. Inspect sampled frames. Keep the original timestamps.
 [![Providers](https://img.shields.io/badge/AI%20providers-pluggable-00A67E)](#providers)
 [![Stars](https://img.shields.io/github/stars/Songjag/Vidsight-YouTube-Analysis-Skill?style=flat&label=stars)](https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill/stargazers)
 [![Watchers](https://img.shields.io/github/watchers/Songjag/Vidsight-YouTube-Analysis-Skill?style=flat&label=watchers)](https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill/watchers)
-[![Tests](https://img.shields.io/badge/tests-103%20passing-2EA44F)](#testing)
+[![Tests](https://img.shields.io/badge/tests-197%20passing-2EA44F)](#testing)
 
 **Vidsight** is a Python toolkit and MCP server for evidence-grounded YouTube
 video analysis. It combines timestamped subtitles or STT with sampled frames,
@@ -30,24 +32,19 @@ then sends one normalized request to the provider selected from configuration.
 > **Scope note:** Vidsight analyzes sampled evidence. It does not claim
 > continuous viewing when only selected frames are submitted to a model.
 
-## Real test activity
+## Version 0.2.0 verification
 
-The following GIF was generated from a successful real YouTube analysis run
-using Gemini and the Vidsight pipeline:
+**197 offline tests**, including real subprocess MCP/timeout tests. With AI
+disabled, a real 19-second video took **9.537 s on cache miss → 0.003 s on hit**;
+a 43-minute lecture removed **42 duplicate frames from 240 candidates**.
+These measure media/cache behavior, not successful AI inference.
 
-[![Vidsight real YouTube analysis activity](repost/vidsight-test-activity.gif)](docs/test-activity.md)
+The current gateway smoke returned HTTP 400. Cloud-native, local-server and
+GGUF inference remain **NOT TESTED**. See the dated
+[verification report](docs/verification-0.2.md) for commands and limitations.
 
-Test command:
-
-```sh
-LLM_SUPPORTS_IMAGES=true \
-.venv/bin/python -m vidsight --env-file .env analyze \
-'https://www.youtube.com/watch?v=jNQXAC9IVRw'
-```
-
-**Sanitized result:** multimodal source, 19-second video, 12 extracted frames,
-2 submitted frames after budgeting, 6 transcript segments, and
-`gemini-3.8-flash` with 3,347 total tokens.
+[docs/en.md](docs/en.md) is the canonical guide. This overview and translations
+may lag behind the English guide.
 
 ## Why Vidsight?
 
@@ -180,6 +177,7 @@ frame_timestamps
 submitted_frame_timestamps
 analysis
 warnings
+diagnostics
 ```
 
 `frame_timestamps` are extracted frames. `submitted_frame_timestamps` are the
@@ -195,7 +193,7 @@ Add the server to `~/.codex/config.toml` and replace paths for your machine:
 command = "yourpath/Vidsight/.venv/bin/vidsight"
 args = ["--env-file", "yourpath/Vidsight/.env", "serve"]
 startup_timeout_sec = 30
-tool_timeout_sec = 600
+tool_timeout_sec = 1200
 ```
 
 ### Claude Desktop
@@ -217,7 +215,33 @@ Add this entry to `claude_desktop_config.json`:
 }
 ```
 
-See the [MCP specification](docs/mcp-proposal.md) for the complete schema.
+Each tool runs in an owned worker process and temporary directory.
+`MCP_MAX_CONCURRENT=1` limits simultaneous analysis; increasing it consumes more
+CPU/RAM and can issue paid requests concurrently. `VIDSIGHT_ANALYZE_TIMEOUT_SEC=900`
+bounds execution after the queue slot is acquired, including media, STT and AI.
+On timeout the worker process tree is stopped before temporary files are removed.
+Cancellation waits for completion or this timeout before releasing the slot.
+Direct Python `VideoAnalyzer` calls remain synchronous; CLI/MCP provide supervision.
+
+See the [MCP contract](docs/mcp-proposal.md) and
+[step-by-step installation guide (Vietnamese)](docs/HUONG-DAN-CAI-MCP.md).
+
+## Docker
+
+Build an image with ffmpeg and the default dependencies (no local model extras):
+
+```sh
+docker build -t vidsight:0.2.0 .
+docker run --rm -e LLM_PROVIDER=none -e STT_PROVIDER=none vidsight:0.2.0 doctor
+docker run --rm -i --env-file .env \
+  -v vidsight-cache:/home/vidsight/.cache/vidsight vidsight:0.2.0
+```
+
+Use `-i` for stdio, with no TTY. The image runs as uid 10001 and never embeds
+`.env`, keys or media. Docker `--env-file` reads literal `NAME=value` lines; omit
+quotes/interpolation. Loopback in a container refers to the container, so a host
+AI server needs a reachable endpoint allowed by your cloud policy.
+The [English guide](docs/en.md#docker) includes an MCP client configuration.
 
 ## Providers
 

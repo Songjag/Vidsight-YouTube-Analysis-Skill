@@ -1,4 +1,6 @@
-# Vidsight
+# Vidsight 0.2.0
+
+This is the canonical guide. Translations and the README overview may lag behind it.
 
 Vidsight is a Python toolkit for analyzing YouTube videos from timestamped
 transcripts and sampled frames. It provides configurable AI providers, STT
@@ -11,7 +13,7 @@ backends, a CLI, and an MCP server over stdio.
 
 Architecture: [diagram and implementation notes](./architecture.md).
 
-Real test activity: [YouTube analysis test](./test-activity.md).
+Actual checks, smoke failures and untested backends: [0.2 verification](./verification-0.2.md).
 
 ## Features
 
@@ -86,6 +88,8 @@ LLM_MAX_IMAGES=12
 LLM_IMAGE_MAX_SIDE=1024
 LLM_ALLOW_CLOUD=true
 LLM_NATIVE_VIDEO=false
+VIDSIGHT_ANALYZE_TIMEOUT_SEC=900
+MCP_MAX_CONCURRENT=1
 STT_PROVIDER=auto
 ```
 
@@ -193,7 +197,67 @@ Results contain `source`, `timeline`, `frame_timestamps`,
 `submitted_frame_timestamps`, `analysis`, and `warnings`. Errors have
 `isError=true` and sanitized `error.code`/`error.message`.
 
-See [the MCP specification](./mcp-proposal.md).
+See [the MCP contract](./mcp-proposal.md) and the
+[Vietnamese installation guide](./HUONG-DAN-CAI-MCP.md) for complete setup.
+
+### Concurrency and total timeout
+
+`MCP_MAX_CONCURRENT=1` is the default CapacityLimiter size. A higher positive
+integer permits simultaneous video jobs, each with its own worker process and
+temporary directory. It increases CPU/RAM consumption, disk traffic and concurrent
+provider costs. Cache reads/writes/clear are coordinated across processes by OS
+locks; concurrent cold misses can still download the same video twice.
+
+`VIDSIGHT_ANALYZE_TIMEOUT_SEC=900` is the CLI/MCP execution budget, covering
+YouTube retrieval, cache locks, decoding, STT and all AI window/synthesis calls.
+It starts when a queued MCP job acquires a slot; queue wait is excluded. Configure
+your client's tool timeout to include queue wait plus this budget (e.g. 1200s for
+a single active job). A timeout kills the owned process tree (including ffmpeg)
+before removing temporary files and returns the existing `ProviderTimeoutError`.
+On cancellation the server waits for completion or the budget before cleanup and
+slot release. Abruptly killing the server itself is outside this cleanup guarantee.
+The direct Python `VideoAnalyzer` API stays synchronous without this supervisor.
+Windows process-tree cleanup is implemented but has not been exercised on Windows.
+
+## Docker
+
+The default image includes ffmpeg, Python 3.13 and dependencies installed with
+`uv sync --locked --no-dev --no-editable`, without inference extras. It runs as
+non-root uid 10001. Build context excludes `.env`, models, media and caches.
+
+```sh
+docker build -t vidsight:0.2.0 .
+docker run --rm --network=none -e LLM_PROVIDER=none -e STT_PROVIDER=none \
+  vidsight:0.2.0 doctor
+docker run --rm -i --env-file .env \
+  -v vidsight-cache:/home/vidsight/.cache/vidsight vidsight:0.2.0
+```
+
+Do not use `-t`: stdin/stdout carry JSON-RPC. Docker's `--env-file` expects literal
+`NAME=value` lines, without dotenv quotes or interpolation. Alternatively mount a
+private `.env` read-only and pass `--env-file /config/vidsight.env serve` after the
+image name. The named volume persists public evidence; remove it to clear storage.
+Local AI models and optional native libraries are not bundled. A host's loopback
+address is not reachable as `127.0.0.1` from inside the container; configuring an
+accessible host/LAN endpoint also requires permission under `LLM_ALLOW_CLOUD`.
+
+Client configuration (absolute env path; image built locally as above):
+
+```json
+{
+  "mcpServers": {
+    "vidsight": {
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "--env-file", "/absolute/path/vidsight.env",
+               "-v", "vidsight-cache:/home/vidsight/.cache/vidsight", "vidsight:0.2.0"]
+    }
+  }
+}
+```
+
+Image/registry/PyPI publication status is tracked in the
+[verification report](./verification-0.2.md); a checked-in workflow is not proof
+of a published image or package.
 
 ## Evidence, limits, and privacy
 
@@ -265,9 +329,9 @@ uv run ruff check .
 uv run vidsight doctor
 ```
 
-The default tests use mock HTTP, fake local models, and generated media
+The **197** default tests use mock HTTP, fake local models, real subprocesses and generated media
 fixtures. Real provider or YouTube smoke tests are separate from CI and must be
 reported as `PASS`, `FAIL`, or `NOT TESTED`.
 
-See [development notes](./development.md). Vidsight is licensed under the
+See [development notes](./development.md) for build/release checks. Vidsight is licensed under the
 [MIT License](../LICENSE).

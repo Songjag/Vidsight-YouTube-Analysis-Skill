@@ -33,3 +33,21 @@ jobs:
           LLM_PROVIDER: none
           STT_PROVIDER: none
         run: uv run --locked vidsight --env-file /dev/null doctor
+      - name: Build distribution
+        run: uv build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv sync --locked
+      - name: Build the default MCP image (no local extras)
+        run: docker build --tag vidsight:ci .
+      - name: Offline container doctor
+        run: docker run --rm --network=none -e LLM_PROVIDER=none -e STT_PROVIDER=none vidsight:ci doctor
+      - name: Offline container stdio and supervised worker smoke
+        run: uv run --locked python scripts/check_stdio.py --docker vidsight:ci

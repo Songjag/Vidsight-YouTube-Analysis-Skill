@@ -44,7 +44,7 @@ class FakeAnalyzer:
         return {"video_id": "abcdefghijk", "start": 0, "end": 1, "duration": 1,
                 "source": "raw-timeline", "timeline": [], "frame_timestamps": [],
                 "analysis": None, "warnings": ["mock"]}
-mcp_server.VideoAnalyzer = FakeAnalyzer
+mcp_server.BoundedAnalyzer = FakeAnalyzer
 anyio.run(mcp_server.serve_stdio, {})
 '''
     parameters = StdioServerParameters(command=sys.executable, args=["-c", bootstrap])

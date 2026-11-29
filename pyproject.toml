@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vidsight"
-version = "0.1.0"
+version = "0.2.0"
 description = "YouTube video analysis with pluggable cloud and local AI providers"
 authors = [{ name = "Weita Team", email = "contact@weita.org" }]
 license = "MIT"
