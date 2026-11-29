@@ -72,3 +72,41 @@ explicitly include `submitted_frame_timestamps=[]`.
 Compatibility: existing tests are preserved. Subtitle fakes now accept the
 existing adapter's `languages` keyword; identical-frame assertions account for
 intentional deduplication. MCP input names and source/timestamp fields are kept.
+
+## Milestone 4: provider depth (2026-11-30)
+
+- PASS: `uv run --no-sync pytest -q`: **180 passed** (41 new cases).
+- PASS: `uv run --no-sync ruff check .`.
+- PASS: offline doctor with `LLM_PROVIDER=none STT_PROVIDER=none` still reports
+  `network_checked=false`, `model_inference_tested=false`.
+- Offline coverage: usage normalization for all four HTTP protocols, absent and
+  invalid counts, cached Anthropic input, retained Gemini totals; strict schema
+  validation and sanitized failures; schema/token budgets across map/reduce;
+  idempotent schema instructions; fake GGUF JSON; explicit probe and cloud policy;
+  allowlisted gateway categories and the one-retry 400 upstream_error exception.
+- FAIL: real remote OpenAI-compatible `gpt-6.1-sol` image probe, command:
+  `LLM_SUPPORTS_IMAGES=true LLM_TIMEOUT_SEC=45 LLM_MAX_RETRIES=1 uv run --no-sync
+  vidsight --env-file .env.xingchi doctor --probe`. HTTP 400,
+  `error.type=invalid_request_error`. This ordinary 400 was not retried and no
+  fallback provider was used. Probe output excludes raw response text/body.
+- FAIL: real AI map/reduce attempt on the cached **2586-second** lecture
+  `nykOeWgQcHM`, with configured transcript-only capability and
+  `LLM_TIMEOUT_SEC=40 LLM_MAX_RETRIES=1 LLM_MAX_TOKENS=512`, returned HTTP 400,
+  `invalid_request_error` after **37.640 s**. No AI analysis success is claimed.
+- FAIL: optional install check in an isolated Python 3.13 environment:
+  `uv sync --python 3.13 --extra local --no-build`. PyPI resolved
+  `llama-cpp-python==0.3.36` but offered no compatible binary distribution.
+  A native build was not started on this memory-constrained workstation.
+- NOT TESTED: real GGUF **LLaVA-1.5 + matching mmproj** inference; runtime,
+  model and projector are unavailable. No weights were downloaded. No additional
+  GGUF handler is claimed.
+- NOT TESTED: cloud-native provider and local server inference; no applicable
+  current credentials/server were configured.
+
+The first test run had 178 PASS / 2 FAIL because an assertion expected an exact
+PNG pixel after intentional JPEG conversion. The corrected assertion permits
+JPEG rounding while checking the same dominant color; the full suite then passed.
+
+Compatibility: the three MCP inputs and evidence fields are preserved. JSON mode
+is opt-in; legacy explicit `response_format` retains `valid_json=false` for invalid
+JSON when strict configured analysis mode is disabled. No real `.env` was edited.

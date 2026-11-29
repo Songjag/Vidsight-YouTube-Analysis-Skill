@@ -2,6 +2,7 @@ import base64
 from urllib.parse import quote
 
 from ..base import ImageBlock, VisionRequest
+from ..usage import normalize_usage
 from .http import HTTPProvider
 
 
@@ -30,4 +31,5 @@ class GeminiProvider(HTTPProvider):
         candidate = data["candidates"][0]
         text = "".join(p["text"] for p in candidate["content"]["parts"]
                        if "text" in p and not p.get("thought"))
-        return text, data.get("usageMetadata"), candidate.get("finishReason") != "STOP"
+        usage = normalize_usage(data.get("usageMetadata"), "promptTokenCount", "candidatesTokenCount", "totalTokenCount")
+        return text, usage, candidate.get("finishReason") != "STOP"

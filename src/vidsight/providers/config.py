@@ -87,6 +87,7 @@ class ProviderConfig:
     chat_handler: str = "auto"
     n_gpu_layers: int = 0
     diagnostics: tuple[str, ...] = ()
+    max_tokens: int = 1024
 
 
 def load_environment(path: str | Path = ".env") -> dict[str, str]:
@@ -165,4 +166,5 @@ def resolve_config(env: Mapping[str, str]) -> ProviderConfig | None:
                           number(env, "LLM_TIMEOUT_SEC", 180, 0.01),
                           integer(env, "LLM_MAX_RETRIES", 3), allow, caps, json_mode,
                           model_path, mmproj, handler,
-                          integer(env, "GGUF_N_GPU_LAYERS", 0, -1), tuple(diagnostics))
+                          integer(env, "GGUF_N_GPU_LAYERS", 0, -1), tuple(diagnostics),
+                          max_tokens=integer(env, "LLM_MAX_TOKENS", 1024, 1))

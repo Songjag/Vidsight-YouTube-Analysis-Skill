@@ -1,6 +1,7 @@
 import base64
 
 from ..base import ImageBlock, VisionRequest
+from ..usage import normalize_usage
 from .http import HTTPProvider
 
 
@@ -31,5 +32,5 @@ class OllamaProvider(HTTPProvider):
         return "/api/chat", headers, payload
 
     def decode(self, data: dict) -> tuple[str, dict | None, bool]:
-        usage = {k: data[k] for k in ("prompt_eval_count", "eval_count") if k in data}
+        usage = normalize_usage(data, "prompt_eval_count", "eval_count")
         return data["message"]["content"], usage, not data.get("done") or data.get("done_reason") == "length"

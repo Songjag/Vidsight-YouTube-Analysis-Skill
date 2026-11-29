@@ -229,7 +229,7 @@ at initialization; it never switches provider after a request failure.
 | `openai` | OpenAI Chat Completions | Mock HTTP tested |
 | `openai_compatible` | OpenAI-compatible HTTP | Mock HTTP tested |
 | `anthropic` | Anthropic Messages | Mock HTTP tested |
-| `gemini` | Gemini `generateContent` | Mock HTTP and real text/vision smoke tested |
+| `gemini` | Gemini `generateContent` | Mock HTTP tested; current smoke lacks credentials |
 | `ollama` | Ollama `/api/chat` | Mock HTTP tested |
 | `gguf` | Optional `llama-cpp-python` | Fake runtime tested; real inference not certified |
 
@@ -294,6 +294,47 @@ GGUF_N_GPU_LAYERS=0
 GGUF does not download models. Vision requires an explicitly supported handler
 and projector file; `auto` is text-only.
 </details>
+
+### Provider verification (2026-11-30)
+
+| Backend / model | Real smoke | Evidence / limitation |
+|---|---|---|
+| OpenAI-compatible cloud gateway / `gpt-6.1-sol` | FAIL | 1×1 image probe and long-video transcript request returned HTTP 400, `invalid_request_error`; no fallback |
+| Cloud-native API | NOT TESTED | No current native API credentials |
+| Local HTTP server | NOT TESTED | No configured running model server |
+| GGUF / LLaVA-1.5 + matching mmproj | NOT TESTED | No weights/projector or runtime; PyPI has no compatible prebuilt runtime wheel for the attempted environment |
+
+Offline protocol and fake-runtime tests are separate from these real checks.
+Full commands and results are in [the 0.2 verification report](docs/verification-0.2.md).
+
+### Structured output and diagnostics
+
+For a model with verified JSON support, set `LLM_SUPPORTS_JSON_MODE=true` and
+`LLM_JSON_MODE=true`. Vidsight requests and validates
+`{summary, timeline_points: [{start, end, point}], answer}`. Timestamps are
+nonnegative original-video seconds with `end >= start`. Invalid JSON or schema
+raises a sanitized `ProviderResponseError`; no provider repair/fallback is used.
+The original response text and the validated object are available in
+`analysis.text` and `analysis.structured`. Anthropic JSON mode is not implemented.
+
+`LLM_MAX_TOKENS=1024` configures output reserve. HTTP adapters normalize reported
+`input_tokens`, `output_tokens`, `total_tokens`; absent usage stays null. A missing
+total is summed only when both component counts were reported.
+
+```sh
+# Explicit network/model test; sends one synthetic pixel, and may incur cost.
+uv run vidsight --env-file .env doctor --probe
+```
+
+The probe requires configured image support. It reports request acceptance and
+whether the returned color matched; it does not certify general vision ability.
+The default `doctor` still makes no network requests or model calls.
+
+`LLM_MAX_RETRIES=3` means at most three retries after the first attempt, within
+the timeout budget. Auth errors and ordinary 400s are not retried. A gateway 400
+with allowlisted `error.type=upstream_error` is an explicit exception: at most
+one retry, still within `LLM_MAX_RETRIES`. Known error categories such as
+`client_not_allowed` are exposed; arbitrary messages/types and keys are not.
 
 ## Evidence and privacy
 

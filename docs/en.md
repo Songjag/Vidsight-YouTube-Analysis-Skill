@@ -64,6 +64,12 @@ uv run vidsight --env-file .env analyze \
 `doctor` validates configuration offline. Its `network_checked=false` and
 `model_inference_tested=false` fields do not prove endpoint connectivity.
 
+`uv run vidsight --env-file .env doctor --probe` explicitly sends a synthetic
+1×1 image to the selected image-enabled model. Results distinguish acceptance,
+expected color matching, failure and inconclusive answers without exposing the
+model's raw output. This limited probe does not certify general vision. It may
+incur cost; no provider is selected as a fallback. Local-only policy still applies.
+
 ## Configuration
 
 Non-empty `LLM_*` values take precedence over matching legacy variables, and
@@ -75,6 +81,7 @@ LLM_PROVIDER=auto
 LLM_MODEL=
 LLM_TIMEOUT_SEC=180
 LLM_MAX_RETRIES=3
+LLM_MAX_TOKENS=1024
 LLM_MAX_IMAGES=12
 LLM_IMAGE_MAX_SIDE=1024
 LLM_ALLOW_CLOUD=true
@@ -130,6 +137,43 @@ LLM_ALLOW_CLOUD=false
 
 GGUF does not download models. Vision requires an explicitly supported handler
 and projector file; the automatic handler is text-only.
+
+For LLaVA-1.5 vision set `GGUF_CHAT_HANDLER=llava-1.5`,
+`GGUF_MMPROJ_PATH=/models/matching-mmproj.gguf` and `LLM_SUPPORTS_IMAGES=true`.
+**NOT TESTED (2026-11-30):** real LLaVA-1.5 + mmproj inference; this environment
+has no model/projector or runtime. `uv sync --extra local --no-build` could not
+install a compatible prebuilt `llama-cpp-python` wheel. Fake runtime tests do not
+replace this smoke test. See [verification](./verification-0.2.md).
+
+### JSON responses, usage and retries
+
+For verified JSON-capable models, enable both `LLM_SUPPORTS_JSON_MODE=true`
+and `LLM_JSON_MODE=true`. The fixed schema is:
+
+```json
+{"summary":"...","timeline_points":[{"start":0,"end":2,"point":"..."}],"answer":"..."}
+```
+
+Pydantic rejects extra/missing fields, invalid types and negative/reversed or
+nonfinite timestamps. Invalid JSON/schema raises a sanitized
+`ProviderResponseError`. Successful results keep `analysis.text` and add
+`analysis.structured`; ordinary non-JSON requests retain their previous behavior.
+Anthropic JSON mode remains unsupported. Schema instructions and the configurable
+`LLM_MAX_TOKENS` output reserve are included before budgeting, including each
+map/reduce call.
+
+Usage contains only reported nonnegative integer token counts, normalized to
+`input_tokens`, `output_tokens` and `total_tokens`. Missing usage is null; a
+missing total can be summed from reported input/output counts. Anthropic input
+includes reported cache-read/cache-creation tokens. Gemini's reported total is
+preserved even when it also includes reasoning tokens.
+
+`LLM_MAX_RETRIES=3` permits up to three retries **after** the initial attempt,
+within `LLM_TIMEOUT_SEC`. Auth errors and ordinary 400s are not retried. The
+explicit gateway exception is HTTP 400 with `error.type=upstream_error`: at most
+one retry, bounded by the same configured retry/time limits. `max_retries=0`
+disables it. Allowlisted categories such as `client_not_allowed` appear in
+diagnostics while arbitrary response strings, raw messages and keys stay hidden.
 
 ## MCP server
 

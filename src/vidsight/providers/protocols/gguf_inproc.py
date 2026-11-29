@@ -1,12 +1,12 @@
 """Lazy GGUF runtime. One model instance; calls and close protected by a lock."""
 import importlib
 import json
-from dataclasses import replace
 from threading import Lock
 
 from ...media.frames import prepare_request
 from ..base import ConfigurationError, ProviderResponseError, VisionRequest, VisionResponse
 from ..config import ProviderConfig
+from ..structured import structured_request, validate_analysis
 from .openai_chat import messages
 
 
@@ -36,8 +36,8 @@ class GGUFProvider:
             raise ConfigurationError("gguf: model/handler load failed; verify files and compatible runtime") from None
 
     def generate(self, request: VisionRequest) -> VisionResponse:
-        if self.config.json_mode and request.response_format is None:
-            request = replace(request, response_format="json_object")
+        if self.config.json_mode:
+            request = structured_request(request)
         request, warnings = prepare_request(request, self.config.capabilities)
         with self._lock:
             if self._model is None:
@@ -64,7 +64,8 @@ class GGUFProvider:
             except ValueError:
                 valid = False
         return VisionResponse(text, self.config.provider, self.config.model,
-                              warnings=warnings, truncated=truncated, valid_json=valid)
+                              warnings=warnings, truncated=truncated, valid_json=valid,
+                              structured=validate_analysis(text, "gguf") if self.config.json_mode else None)
 
     def _release(self) -> None:
         try:
