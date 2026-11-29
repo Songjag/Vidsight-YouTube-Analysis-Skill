@@ -15,6 +15,13 @@ Architecture: [diagram and implementation notes](./architecture.md).
 
 Actual checks, smoke failures and untested backends: [0.2 verification](./verification-0.2.md).
 
+Version 0.2.0 is available as [GitHub release artifacts](https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill/releases/tag/v0.2.0)
+and a public Linux/amd64 container. The
+[official MCP Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.Songjag%2Fvidsight/versions/0.2.0)
+is active. PyPI publication is pending Trusted Publisher setup; no PyPI install
+is claimed. Glama and mcp.so submissions are pending review; receipts are in the
+verification report.
+
 ## Features
 
 - Analyze a video or a bounded time range.
@@ -224,14 +231,20 @@ Windows process-tree cleanup is implemented but has not been exercised on Window
 The default image includes ffmpeg, Python 3.13 and dependencies installed with
 `uv sync --locked --no-dev --no-editable`, without inference extras. It runs as
 non-root uid 10001. Build context excludes `.env`, models, media and caches.
+The published image currently targets Linux/amd64; other architectures have not
+been tested.
 
 ```sh
-docker build -t vidsight:0.2.0 .
+docker pull ghcr.io/songjag/vidsight:0.2.0
 docker run --rm --network=none -e LLM_PROVIDER=none -e STT_PROVIDER=none \
-  vidsight:0.2.0 doctor
+  ghcr.io/songjag/vidsight:0.2.0 doctor
 docker run --rm -i --env-file .env \
-  -v vidsight-cache:/home/vidsight/.cache/vidsight vidsight:0.2.0
+  -v vidsight-cache:/home/vidsight/.cache/vidsight ghcr.io/songjag/vidsight:0.2.0
 ```
+
+To build locally, run `docker build -t vidsight:0.2.0 .` and use `vidsight:0.2.0`
+in place of the GHCR image. The published OCI index digest is
+`sha256:b75dc6fc6ef719e15ae18a02e34241e025930010ba0fcb0e698b5f47353cb2bd`.
 
 Do not use `-t`: stdin/stdout carry JSON-RPC. Docker's `--env-file` expects literal
 `NAME=value` lines, without dotenv quotes or interpolation. Alternatively mount a
@@ -241,7 +254,7 @@ Local AI models and optional native libraries are not bundled. A host's loopback
 address is not reachable as `127.0.0.1` from inside the container; configuring an
 accessible host/LAN endpoint also requires permission under `LLM_ALLOW_CLOUD`.
 
-Client configuration (absolute env path; image built locally as above):
+Client configuration (absolute env path; public image):
 
 ```json
 {
@@ -249,15 +262,16 @@ Client configuration (absolute env path; image built locally as above):
     "vidsight": {
       "command": "docker",
       "args": ["run", "--rm", "-i", "--env-file", "/absolute/path/vidsight.env",
-               "-v", "vidsight-cache:/home/vidsight/.cache/vidsight", "vidsight:0.2.0"]
+               "-v", "vidsight-cache:/home/vidsight/.cache/vidsight", "ghcr.io/songjag/vidsight:0.2.0"]
     }
   }
 }
 ```
 
-Image/registry/PyPI publication status is tracked in the
-[verification report](./verification-0.2.md); a checked-in workflow is not proof
-of a published image or package.
+Anonymous pull and official MCP Registry publication passed in
+[release workflow 46292745748](https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill/actions/runs/46292745748).
+Detailed publication receipts and the remaining PyPI setup requirement are in
+the [verification report](./verification-0.2.md).
 
 ## Evidence, limits, and privacy
 

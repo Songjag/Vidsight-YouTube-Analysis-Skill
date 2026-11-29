@@ -46,6 +46,12 @@ GGUF inference remain **NOT TESTED**. See the dated
 [docs/en.md](docs/en.md) is the canonical guide. This overview and translations
 may lag behind the English guide.
 
+Released: [GitHub v0.2.0](https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill/releases/tag/v0.2.0),
+the public container below, and the
+[official MCP Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.Songjag%2Fvidsight/versions/0.2.0).
+PyPI publication is pending Trusted Publisher setup; use the release artifacts,
+source checkout or container in the meantime.
+
 ## Why Vidsight?
 
 Transcript-only systems miss what is visible on screen: code, diagrams,
@@ -228,14 +234,18 @@ See the [MCP contract](docs/mcp-proposal.md) and
 
 ## Docker
 
-Build an image with ffmpeg and the default dependencies (no local model extras):
+The published Linux/amd64 image includes ffmpeg and the default dependencies
+(no local model extras):
 
 ```sh
-docker build -t vidsight:0.2.0 .
-docker run --rm -e LLM_PROVIDER=none -e STT_PROVIDER=none vidsight:0.2.0 doctor
+docker pull ghcr.io/songjag/vidsight:0.2.0
+docker run --rm --network=none -e LLM_PROVIDER=none -e STT_PROVIDER=none \
+  ghcr.io/songjag/vidsight:0.2.0 doctor
 docker run --rm -i --env-file .env \
-  -v vidsight-cache:/home/vidsight/.cache/vidsight vidsight:0.2.0
+  -v vidsight-cache:/home/vidsight/.cache/vidsight ghcr.io/songjag/vidsight:0.2.0
 ```
+
+To build from the checkout instead: `docker build -t vidsight:0.2.0 .`.
 
 Use `-i` for stdio, with no TTY. The image runs as uid 10001 and never embeds
 `.env`, keys or media. Docker `--env-file` reads literal `NAME=value` lines; omit
@@ -332,6 +342,7 @@ Offline protocol and fake-runtime tests are separate from these real checks.
 Full commands and results are in [the 0.2 verification report](docs/verification-0.2.md).
 
 Directory submissions: [Glama (pending)](https://glama.ai/mcp/servers/Songjag/Vidsight-YouTube-Analysis-Skill)
+via [directory PR #21140](https://github.com/punkpeye/awesome-mcp-servers/pull/21140)
 and [mcp.so (pending review)](https://github.com/chatmcp/mcpso/issues/1#issuecomment-7260028138).
 Pending links do not indicate an approved listing.
 

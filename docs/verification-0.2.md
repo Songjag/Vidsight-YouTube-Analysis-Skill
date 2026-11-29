@@ -136,6 +136,11 @@ JSON when strict configured analysis mode is disabled. No real `.env` was edited
   `46292098596` (merged master). Python **3.11 / 3.12 / 3.13** each passed tests,
   lint, doctor and build. The Docker job built the default image and passed
   offline doctor plus stdio/worker smoke with `--network=none`.
+- PASS: final code/container CI
+  [46292529131](https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill/actions/runs/46292529131),
+  including all three Python versions and a non-root persistent-cache volume
+  check. The image now creates its owned cache directory before the first named
+  volume mount; the runner verified the mounted cache remained writable.
 - NOT TESTED locally: Docker build/runtime; neither Docker nor Podman is
   installed. Container PASS refers to the actual GitHub-hosted runner above.
 - PASS: install the built wheel into a separate environment, then run the stdio
@@ -160,9 +165,32 @@ README carry a lag notice. Historical unverified Gemini/GIF claims were removed.
 ### External distribution status
 
 PR **#3** merged to `master` at `6055db73ae1c8ce4b69dbef046927aa9766720c2`
-after branch/PR CI passed. GitHub release, GHCR and official MCP Registry
-publishing are prepared; the latter workflow runs on release publication and
-uses GitHub OIDC/GITHUB_TOKEN. No private key is committed.
+after branch/PR CI passed. Follow-up container ownership fix
+`ccbd5993de19e2dd976b61d9aa1d7c813cbd9070` is the immutable **v0.2.0** tag target.
+Later documentation commits record publication receipts without moving the tag.
+
+- PASS: [GitHub release v0.2.0](https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill/releases/tag/v0.2.0)
+  published at **2026-11-30 01:00:30 ICT** (2026-11-29 18:00:30 UTC), neither
+  draft nor prerelease, with wheel, sdist and `SHA256SUMS` assets:
+
+  | Asset | Bytes | SHA256 |
+  |---|---:|---|
+  | `vidsight-0.2.0-py3-none-any.whl` | 51,163 | `3ca8159cdb42a85b0e8ad2c34c07d01d6eac838c4cf99390ec9dccf99d63ba42` |
+  | `vidsight-0.2.0.tar.gz` | 210,373 | `32647d4817df3d30ffde0e09eb111bc8b63d63a2d71a460d238da807606cc25b` |
+
+- PASS: [release publication workflow 46292745748](https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill/actions/runs/46292745748)
+  built/tested/pushed **`ghcr.io/songjag/vidsight:0.2.0`**, logged out and verified
+  anonymous pull, then published with official `mcp-publisher v1.8.21` and GitHub
+  OIDC. No private key is committed. Anonymous OCI index/manifest/config reads
+  also confirmed Linux/amd64, non-root user and the exact MCP namespace label.
+  OCI index digest:
+  `sha256:b75dc6fc6ef719e15ae18a02e34241e025930010ba0fcb0e698b5f47353cb2bd`.
+  Other container architectures are **NOT TESTED**.
+- PASS: [official MCP Registry version API](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.Songjag%2Fvidsight/versions/0.2.0)
+  returned HTTP **200**, status **active**, `isLatest=true`, server
+  **`io.github.Songjag/vidsight`**, version **0.2.0**, with the published OCI
+  package. Registry publication time: **2026-11-30 01:02:10 ICT**
+  (2026-11-29 18:02:10 UTC).
 
 - PyPI project `vidsight`: HTTP **404** on 2026-11-30 (name available at check).
   FAIL: actual OIDC publishing attempt, Actions run **46292222807**, returned
@@ -170,12 +198,24 @@ uses GitHub OIDC/GITHUB_TOKEN. No private key is committed.
   `publish-pypi.yml` and environment `pypi` is registered. No package was uploaded.
   The owner must configure a pending trusted publisher before rerunning; exact
   settings are in [development.md](./development.md#publishing).
+  No PyPI token is configured in the checked environment/repository secrets;
+  `.pypirc`, `.netrc` and uv's credentials file are absent. Publication remains
+  **BLOCKED ON ACCOUNT SETUP**, not successful or complete.
 - Glama: the server listing returned HTTP **404**. Current official FAQ directs
   source-server submissions through **Add MCP Server** with a GitHub URL.
   Unauthenticated directory HTML provides sign-in, not a submission form.
-  `glama.json` declares the maintainer only; it is not a registration receipt.
+  **PR SUBMITTED / PENDING REVIEW** via the public directory that documents Glama
+  synchronization: [punkpeye/awesome-mcp-servers PR #21140](https://github.com/punkpeye/awesome-mcp-servers/pull/21140).
+  The PR contains exactly one README addition and no deletions; the required
+  Glama backlink is present in this repository. This is a directory PR receipt,
+  not a web-form submission or an approved/live Glama listing. `glama.json`
+  declares the maintainer only.
 - mcp.so: web submission returns HTTP **403** from this environment. The
   directory's official [submission thread](https://github.com/chatmcp/mcpso/issues/1)
   requests repository links. **SUBMITTED / PENDING REVIEW**:
   [Vidsight submission receipt](https://github.com/chatmcp/mcpso/issues/1#issuecomment-7260028138).
   A comment receipt is not proof of an approved/live listing.
+
+The release/CI/at-least-one-live-registry acceptance checks are met. The overall
+goal still has an outstanding PyPI publication action; real GGUF inference stays
+explicitly **NOT TESTED** under the goal's unavailable-model exception.
