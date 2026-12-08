@@ -14,14 +14,14 @@ Read the spoken content. Inspect sampled frames. Keep the original timestamps.
 [![Providers](https://img.shields.io/badge/AI%20providers-pluggable-00A67E)](#providers)
 [![Stars](https://img.shields.io/github/stars/Songjag/Vidsight-YouTube-Analysis-Skill?style=flat&label=stars)](https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill/stargazers)
 [![Watchers](https://img.shields.io/github/watchers/Songjag/Vidsight-YouTube-Analysis-Skill?style=flat&label=watchers)](https://github.com/Songjag/Vidsight-YouTube-Analysis-Skill/watchers)
-[![Tests](https://img.shields.io/badge/tests-197%20passing-2EA44F)](#testing)
+[![Tests](https://img.shields.io/badge/tests-197%20passing-2EA44F)](#testing) [![Songjag/Vidsight-YouTube-Analysis-Skill MCP server](https://glama.ai/mcp/servers/Songjag/Vidsight-YouTube-Analysis-Skill/badges/score.svg)](https://glama.ai/mcp/servers/Songjag/Vidsight-YouTube-Analysis-Skill)
 
 **Vidsight** is a Python toolkit and MCP server for evidence-grounded YouTube
 video analysis. It combines timestamped subtitles or STT with sampled frames,
 then sends one normalized request to the provider selected from configuration.
 
 [Quick start](#quick-start) ·
-[MCP tools](#mcp-server) ·
+[MCP tools](#official-tools) ·
 [Providers](#providers) ·
 [Architecture](docs/architecture.md) ·
 [Documentation](#documentation) ·
@@ -101,7 +101,7 @@ cd Vidsight-YouTube-Analysis-Skill
 ### 2. Install
 
 Requirements: **Python 3.11+**, [`ffmpeg`](https://ffmpeg.org/) in `PATH`, and
-[`uv`](https://docs.astral.sh/uv/) recommended.
+[`uv`](https://docs.astral.sh/uv/) recommended. Prefer not to clone? A published Docker image is available — see [Docker](#docker).
 
 ```sh
 uv sync
@@ -341,10 +341,10 @@ and projector file; `auto` is text-only.
 Offline protocol and fake-runtime tests are separate from these real checks.
 Full commands and results are in [the 0.2 verification report](docs/verification-0.2.md).
 
-Directory submissions: [Glama (pending)](https://glama.ai/mcp/servers/Songjag/Vidsight-YouTube-Analysis-Skill)
-via [directory PR #21140](https://github.com/punkpeye/awesome-mcp-servers/pull/21140)
-and [mcp.so (pending review)](https://github.com/chatmcp/mcpso/issues/1#issuecomment-7260028138).
-Pending links do not indicate an approved listing.
+Directory listings: listed on [Glama](https://glama.ai/mcp/servers/Songjag/Vidsight-YouTube-Analysis-Skill)
+and in the official MCP Registry; the [awesome-mcp-servers PR #21140](https://github.com/punkpeye/awesome-mcp-servers/pull/21140)
+now carries the Glama score badge and awaits maintainer merge, and [mcp.so](https://github.com/chatmcp/mcpso/issues/1#issuecomment-7260028138) is pending review.
+Pending submissions do not indicate an approved listing.
 
 ### Structured output and diagnostics
 
@@ -456,20 +456,6 @@ flowchart LR
     Evidence --> Registry["Provider registry"]
     Registry --> Result["Structured analysis"]
 ```
-
-## Testing
-
-Default tests do not call external services. They use mock HTTP transports,
-fake local models, and generated media fixtures.
-
-```sh
-uv run pytest -q
-uv run ruff check .
-uv run vidsight --env-file .env doctor
-```
-
-Real provider and YouTube smoke tests are separate from CI and must be reported
-as `PASS`, `FAIL`, or `NOT TESTED`.
 
 ## Documentation
 
